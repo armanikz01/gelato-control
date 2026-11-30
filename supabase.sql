@@ -44,14 +44,20 @@ language sql immutable as $$
   end;
 $$;
 
--- 4. Чтение: участник видит справочники и журнал операций; архив — владелец, админ, бухгалтер.
+-- 4. Чтение. Остатки и себестоимость считаются по журналу, поэтому товарные операции видят все участники.
+--    Финансовые операции (деньги, расходы, зарплата, счета, амортизация, сверка) — только владелец, админ, бухгалтер.
+--    Архив — владелец, админ, бухгалтер. Справочники видят все участники; шаблоны расходов (суммы зарплат) — только финансы.
 create or replace function public.can_read(c text, i text, t text) returns boolean
 language sql stable security definer set search_path = public as $$
   select case
     when c = 'members' and i = auth.uid()::text then true
     when not exists (select 1 from public.docs m where m.coll = 'members' and m.id = auth.uid()::text) then false
-    when c = 'ops'     then true   -- все участники видят все операции (остатки считаются по общему журналу); писать — по роли
-    when c = 'archive' then public.my_role() in ('owner', 'admin', 'acct')
+    when c = 'ops' then
+      case when t in ('exp', 'epay', 'cpay', 'payout', 'asset', 'mtr', 'open')
+           then public.my_role() in ('owner', 'admin', 'acct')
+           else true end
+    when c = 'archive'   then public.my_role() in ('owner', 'admin', 'acct')
+    when c = 'templates' then public.my_role() in ('owner', 'admin', 'acct')
     else true
   end;
 $$;

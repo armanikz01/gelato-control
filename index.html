@@ -139,8 +139,10 @@ const FMT={ice:[['240 мл',190],['500 мл',400],['1 кг',1000],['2,4 кг',24
 const U={g:{l:'кг',k:1000},ml:{l:'л',k:1000},pcs:{l:'шт',k:1}};
 const uk=u=>(U[u]||U.pcs).k,ul=u=>(U[u]||U.pcs).l;
 const ROLES={owner:'Владелец',admin:'Администратор',prod:'Производство',packer:'Фасовщик',store:'Кладовщик',seller:'Продавец',acct:'Бухгалтер'};
-const TYPES={buy:'Закупка',spay:'Оплата поставщику',prod:'Производство',pack:'Фасовка',move:'Перемещение',wo:'Списание',inv:'Инвентаризация',open:'Начальные остатки',sale:'Продажа',payout:'Выплата площадки',cpay:'Оплата клиента',exp:'Расход',epay:'Оплата начисления',mtr:'Перевод денег',ret:'Возврат',asset:'Оборудование',shift:'Кассовая смена',cdiff:'Расхождение кассы'};
+const TYPES={payerr:'Ошибка оплаты',buy:'Закупка',spay:'Оплата поставщику',prod:'Производство',pack:'Фасовка',move:'Перемещение',wo:'Списание',inv:'Инвентаризация',open:'Начальные остатки',sale:'Продажа',payout:'Выплата площадки',cpay:'Оплата клиента',exp:'Расход',epay:'Оплата начисления',mtr:'Перевод денег',ret:'Возврат',asset:'Оборудование',shift:'Кассовая смена',cdiff:'Расхождение кассы'};
 const ALL=Object.keys(ROLES);
+// Адаптер терминала (ТЗ 6.1). Сейчас ручной режим: код транзакции вводит кассир. Автоматический адаптер подключается здесь.
+const TERM_ADAPTER={name:'manual',auto:false};
 const NAV=[
 ['home','Главная','M3 12l9-8 9 8M5 10v10h14V10',['owner','admin','acct']],
 ['sale','Касса','M4 7h16v13H4zM8 7V4h8v3M8 13h8',['owner','admin','seller']],
@@ -293,8 +295,8 @@ function vSale(){
  <div class="f" style="grid-template-columns:1fr 1fr"><label>Источник заказа<input id="sSrc" list="srcl" value="${esc(S.sSrc)}" placeholder="Instagram, сарафан…"><datalist id="srcl">${[...new Set(['Instagram','2ГИС','Сарафан','Постоянный клиент',...S.ops.map(o=>o.src).filter(Boolean)])].map(s=>`<option value="${esc(s)}">`).join('')}</datalist></label>
  ${actCamps().length?`<label>Рекламная кампания<select id="sCamp">${opts(actCamps(),S.sCamp,'—')}</select></label>`:''}<label>Покупатель<select id="sCust">${opts(S.parties.filter(p=>p.kind!=='supplier'),S.sCust,'Розничный покупатель')}</select></label></div>
  ${ch?.platform?`<p class="note">Оплата через площадку «${esc(ch.name)}»: деньги придут выплатой, комиссия ${NF2.format(ch.comm||0)}% будет учтена.</p>`:
- `<h2 style="margin-top:14px">Оплата</h2>${S.pay.map((p,i)=>`<div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><select data-pm="${i}">${opts(S.pays,p.m)}</select><input type="number" step="any" data-pa="${i}" value="${p.amt??''}" placeholder="${auto?NF2.format(Math.max(0,tot-paid)/auto):'0'}" style="max-width:130px"><button class="x" data-prm="${i}" aria-label="Убрать оплату">✕</button></div>`).join('')}
- <div class="row"><button class="btn s" data-act="addpay">+ смешанная оплата</button>${S.sCust?'<span class="mute">Не оплаченная часть уйдёт в долг покупателя</span>':''}</div>`}
+ `<h2 style="margin-top:14px">Оплата</h2>${S.pay.map((p,i)=>`<div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><select data-pm="${i}">${opts(S.pays,p.m)}</select><input type="number" step="any" data-pa="${i}" value="${p.amt??''}" placeholder="${auto?NF2.format(Math.max(0,tot-paid)/auto):'0'}" style="max-width:130px">${byId('pays',p.m)?.term?`<input data-tx="${i}" value="${esc(p.tx||'')}" placeholder="Код транзакции" style="max-width:150px"><select data-ts="${i}" style="max-width:140px">${[['ok','Успешно'],['fail','Не прошла'],['cancel','Отменена']].map(([v,t])=>`<option value="${v}"${(p.st||'ok')===v?' selected':''}>${t}</option>`).join('')}</select>`:''}<button class="x" data-prm="${i}" aria-label="Убрать оплату">✕</button></div>`).join('')}
+ <div class="row"><button class="btn s" data-act="addpay">+ смешанная оплата</button>${S.pay.some(p=>byId('pays',p.m)?.term)?'<button class="btn s" data-act="payfail">Записать неуспешную оплату</button>':''}${S.sCust?'<span class="mute">Не оплаченная часть уйдёт в долг покупателя</span>':''}</div>`}
  <div class="row" style="margin-top:14px"><button class="btn p" data-act="postsale" style="flex:1" ${S.cart.length?'':'disabled'}>Провести продажу</button><button class="btn" data-act="clearcart">Очистить</button></div></div></div>`;
 }
 const cartTotal=()=>r2(S.cart.reduce((a,c)=>a+(+c.qty||0)*(+c.price||0),0));
@@ -412,7 +414,7 @@ const head=(fields)=>`<div class="f">${fields}</div>`;
 const fDate=`<label>Дата<input id="fd" type="date" value="${today()}"></label>`;
 const whSel=(id,sel,lab)=>`<label>${lab||'Склад'}<select id="${id}">${opts(S.whs,sel)}</select></label>`;
 const accSel=(id,lab,empty)=>`<label>${lab}<select id="${id}">${opts(S.accounts,'',empty)}</select></label>`;
-const mkNo=t=>{const d=new Date();return({buy:'ЗК',spay:'ОП',prod:'ПР',pack:'ФС',move:'ПМ',wo:'СП',inv:'ИН',open:'НО',sale:'ПД',payout:'ВП',cpay:'ОК',exp:'РС',epay:'ОН',mtr:'ПС',ret:'ВЗ',asset:'ОБ',shift:'СМ',cdiff:'РК'}[t]||'ОП')+'-'+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'-'+Math.random().toString(36).slice(2,4).toUpperCase()};
+const mkNo=t=>{const d=new Date();return({payerr:'ОШ',buy:'ЗК',spay:'ОП',prod:'ПР',pack:'ФС',move:'ПМ',wo:'СП',inv:'ИН',open:'НО',sale:'ПД',payout:'ВП',cpay:'ОК',exp:'РС',epay:'ОН',mtr:'ПС',ret:'ВЗ',asset:'ОБ',shift:'СМ',cdiff:'РК'}[t]||'ОП')+'-'+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'-'+Math.random().toString(36).slice(2,4).toUpperCase()};
 async function post(op){
  const id=uid();op.id=id;op.no=mkNo(op.type);op.ts=new Date().toISOString();op.by=S.uid||'';op.date=op.date||today();
  await S.db.collection('ops').doc(id).set(JSON.parse(JSON.stringify(op)));
@@ -522,7 +524,8 @@ async function postSale(){
  const money=[],pays=[];let comm=0,paid=0;
  if(ch.platform)comm=r2(total*(ch.comm||0)/100);
  else{const auto=S.pay.filter(p=>p.amt==null).length,fixed=S.pay.reduce((a,p)=>a+(p.amt??0),0);const rest=Math.max(0,total-fixed);
-  for(const p of S.pay){const pm=byId('pays',p.m);if(!pm)continue;if(!pm.acc)throw new Error(`У способа оплаты «${pm.name}» не указан счёт поступления`);const a=r2(p.amt??rest/auto);if(a<=0)continue;const c=r2(a*(pm.comm||0)/100);comm+=c;paid+=a;pays.push({m:pm.id,amt:a,comm:c});money.push({acc:pm.acc,amt:r2(a-c)})}
+  for(const p of S.pay){const pm=byId('pays',p.m);if(!pm)continue;if(!pm.acc)throw new Error(`У способа оплаты «${pm.name}» не указан счёт поступления`);
+   if(pm.term){if((p.st||'ok')!=='ok')throw new Error(`Оплата «${pm.name}» не успешна. Продажа не проведена — нажмите «Записать неуспешную оплату»`);if(!p.tx)throw new Error(`Введите код транзакции с терминала («${pm.name}»)`);if(allOps().some(o=>o.type==='sale'&&!o.cancelled&&(o.pays||[]).some(x=>x.tx===p.tx)))throw new Error(`Транзакция ${p.tx} уже учтена в другой продаже. Повторная продажа не создана`)}const a=r2(p.amt??rest/auto);if(a<=0)continue;const c=r2(a*(pm.comm||0)/100);comm+=c;paid+=a;pays.push({m:pm.id,amt:a,comm:c,...(pm.term?{tx:p.tx,st:'ok'}:{})});money.push({acc:pm.acc,amt:r2(a-c)})}
   if(paid>total+0.01)throw new Error('Оплата больше суммы чека');
   if(paid<total-0.01&&!S.sCust)throw new Error('Оплата меньше суммы чека. Чтобы продать в долг, выберите покупателя.')}
  const plE=[];for(const l in acc){plE.push({a:'rev',v:r2(acc[l].rev),l},{a:'cogs',v:-r2(acc[l].cogs),l});if(comm)plE.push({a:'comm',v:-r2(comm*acc[l].rev/total),l})}
@@ -539,7 +542,7 @@ function editRef(c,id){
  if(c==='whs')body=head(F('name','Название')+sel('type','Тип',{production:'Производство (цех)',store:'Магазин / шоурум',street:'Уличная точка'}));
  if(c==='parties')body=head(F('name','Название')+sel('kind','Тип',{supplier:'Поставщик',customer:'Клиент',both:'Поставщик и клиент'})+sel('ctype','Тип клиента',{'':'—',restaurant:'Ресторан',cafe:'Кафе',wholesale:'Мелкий опт'})+F('country','Страна')+F('cur','Валюта расчётов')+F('phone','Телефон')+F('contact','Контакты'));
  if(c==='channels')body=head(F('name','Название')+sel('platform','Тип',{false:'Прямые продажи',true:'Площадка с выплатами (Wolt, Kaspi Магазин)'})+F('comm','Комиссия площадки, %','number'));
- if(c==='pays')body=head(F('name','Название')+`<label>Деньги поступают на<select id="e_acc">${opts(S.accounts,x.acc)}</select></label>`+F('comm','Комиссия, %','number'));
+ if(c==='pays')body=head(F('name','Название')+`<label>Деньги поступают на<select id="e_acc">${opts(S.accounts,x.acc)}</select></label>`+F('comm','Комиссия, %','number')+`<label style="flex-direction:row;display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_term" style="width:auto;min-height:0" ${x.term?'checked':''}> Оплата через терминал (нужен код транзакции)</label>`);
  if(c==='accounts')body=head(F('name','Название')+sel('type','Тип',{cash:'Наличные (касса)',bank:'Банковский счёт',kaspi:'Kaspi'}));
  if(c==='expcats')body=head(F('name','Название')+sel('kind','Тип',{opex:'Операционный расход',salary:'Зарплата',tax:'Налог'}));
  if(c==='templates')body=head(F('name','Название (аренда цеха, интернет…)')+`<label>Категория<select id="e_cat">${opts(S.expcats,x.cat)}</select></label>`+F('amt','Сумма в месяц, ₸','number')+sel('l','Направление',{'':'Общий (распределить)',...LINES})+F('day','День начисления (1–28)','number')+sel('active','Статус',{true:'Включён',false:'Выключен'}));
@@ -753,6 +756,7 @@ document.addEventListener('click',e=>{
  else if(d.del!==undefined)t.closest('.ln').remove();
  else if(d.act==='close')closeM();
  else if(d.act==='addpay'){S.pay.push({m:S.pays[0]?.id,amt:null});rerender()}
+ else if(d.act==='payfail'){run(async()=>{const r=S.pay.find(p=>byId('pays',p.m)?.term);if(!r)throw new Error('Выберите способ оплаты с терминалом');if((r.st||'ok')==='ok')throw new Error('Оплата успешна: выберите статус «Не прошла» или «Отменена»');await post({type:'payerr',date:today(),ch:S.sCh,w:S.sW,pm:r.m,tx:r.tx||'',amt:r.amt??cartTotal(),st:r.st,title:byId('pays',r.m)?.name,note:(r.st==='cancel'?'отменена':'не прошла')+(r.tx?' · '+r.tx:'')});rerender()},'Ошибка оплаты записана в журнал')}
  else if(d.act==='clearcart'){S.cart=[];S.pay=[];rerender()}
  else if(d.act==='postsale'){t.disabled=true;run(async()=>{const o=await postSale();rerender();showOp(o.id)},'Продажа проведена').finally(()=>{t.disabled=false})}
  else if(d.act==='ret')form('ret',d.id);
@@ -774,7 +778,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='sW'){S.sW=t.value;rerender()}else if(t.id==='sCh'){S.sCh=t.value;S.pay=[];rerender()}else if(t.id==='sCust')S.sCust=t.value;else if(t.id==='sCamp'){S.sCamp=t.value;const c=byId('campaigns',t.value);if(c?.src){S.sSrc=c.src;rerender()}}
  else if(t.dataset.cq!==undefined){S.cart[+t.dataset.cq].qty=+t.value;rerender()}else if(t.dataset.cp!==undefined){S.cart[+t.dataset.cp].price=+t.value;rerender()}
- else if(t.dataset.pm!==undefined){S.pay[+t.dataset.pm].m=t.value}else if(t.dataset.pa!==undefined){S.pay[+t.dataset.pa].amt=t.value===''?null:+t.value;rerender()}
+ else if(t.dataset.tx!==undefined){S.pay[+t.dataset.tx].tx=t.value.trim()}else if(t.dataset.ts!==undefined){S.pay[+t.dataset.ts].st=t.value}else if(t.dataset.pm!==undefined){S.pay[+t.dataset.pm].m=t.value}else if(t.dataset.pa!==undefined){S.pay[+t.dataset.pa].amt=t.value===''?null:+t.value;rerender()}
  else if(t.id==='pf'){S.from=t.value;rerender()}else if(t.id==='pt'){S.to=t.value;rerender()}
  else if(t.id==='logT'){S.logT=t.value;rerender()}
  else if(t.id==='repT'){S.repT=t.value;rerender()}else if(t.id==='repW'){S.repW=t.value;rerender()}
