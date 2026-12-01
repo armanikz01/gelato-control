@@ -283,7 +283,7 @@ function saleTiles(){
  const q=S.q.trim().toLowerCase();
  const list=S.items.filter(i=>i.active!==false&&i.price>0&&(['finished'].includes(i.kind)||i.sell)&&(!q||i.name.toLowerCase().includes(q)||(i.barcode||'')===q));
  if(!list.length)return`<div class="empty">${S.items.some(i=>i.kind==='finished')?'Ничего не найдено':'Добавьте готовую продукцию с ценой в «Справочниках»'}</div>`;
- return `<div class="tiles">${list.slice(0,120).map(i=>{const st=S.sW?stockQty(S.sW,i.id):0;return`<button class="tile ${i.line||''}" data-addc="${i.id}"><b>${esc(i.name)}</b><span class="pr">${m(i.price)}${i.unit!=='pcs'?' / '+ul(i.unit):''}</span><span class="mute">${st>0?'остаток '+NF3.format(st/uk(i.unit))+' '+ul(i.unit):'<span style="color:var(--bad)">нет в наличии</span>'}</span></button>`}).join('')}</div>`;
+ return `<div class="tiles">${list.slice(0,120).map(i=>{const st=S.sW?stockQty(S.sW,i.id):0;return`<button class="tile ${i.line||''}" data-addc="${i.id}"><b>${esc(i.name)}</b><span class="pr">${m(unitPrice(i))}${i.unit!=='pcs'?' / '+ul(i.unit):''}</span><span class="mute">${st>0?'остаток '+NF3.format(st/uk(i.unit))+' '+ul(i.unit):'<span style="color:var(--bad)">нет в наличии</span>'}</span></button>`}).join('')}</div>`;
 }
 function vSale(){
  if(!S.sW)S.sW=(S.whs.find(w=>w.type==='store')||S.whs[0])?.id||'';
@@ -304,7 +304,8 @@ function vSale(){
  <div class="row" style="margin-top:14px"><button class="btn p" data-act="postsale" style="flex:1" ${S.cart.length?'':'disabled'}>Провести продажу</button><button class="btn" data-act="clearcart">Очистить</button></div></div></div>`;
 }
 const cartTotal=()=>r2(S.cart.reduce((a,c)=>a+(+c.qty||0)*(+c.price||0),0));
-function addCart(id){const it=byId('items',id);if(!it)return;const c=S.cart.find(x=>x.item===id);if(c)c.qty=r2(+c.qty+1);else S.cart.push({item:id,qty:1,price:it.price});rerender()}
+const unitPrice=it=>S.sCh==='wholesale'&&it.wprice>0?it.wprice:it.price;
+function addCart(id){const it=byId('items',id);if(!it)return;const c=S.cart.find(x=>x.item===id);if(c)c.qty=r2(+c.qty+1);else S.cart.push({item:id,qty:1,price:unitPrice(it)});rerender()}
 
 function vStock(){
  if(!S.stW)S.stW=S.whs[0]?.id||'';
@@ -782,7 +783,7 @@ document.addEventListener('click',e=>{
  else if(d.act==='fillrec'){const rc=byId('recipes',val('frc'));if(!rc)return toast('Выберите рецептуру');const k=(num('fmix')*1000||rc.mix)/(rc.mix||1);$('[data-rows="i"]').innerHTML=rc.lines.map(l=>{const it=byId('items',l.item);return TPL.iq(i=>['ingredient','semi','packaging','material'].includes(i.kind)).replace(`value="${l.item}"`,`value="${l.item}" selected`).replace('data-k="qty" type="number" step="any"',`data-k="qty" type="number" step="any" value="${r2(l.qty*k/uk(it?.unit)*1000)/1000}"`)}).join('');if(!val('fmix'))$('#fmix').value=rc.mix/1000}
 });
 document.addEventListener('change',e=>{const t=e.target;
- if(t.id==='sW'){S.sW=t.value;rerender()}else if(t.id==='sCh'){S.sCh=t.value;S.pay=[];rerender()}else if(t.id==='sCust')S.sCust=t.value;else if(t.id==='sCamp'){S.sCamp=t.value;const c=byId('campaigns',t.value);if(c?.src){S.sSrc=c.src;rerender()}}
+ if(t.id==='sW'){S.sW=t.value;rerender()}else if(t.id==='sCh'){S.sCh=t.value;S.pay=[];S.cart.forEach(c=>{const it=byId('items',c.item);if(it)c.price=unitPrice(it)});rerender()}else if(t.id==='sCust')S.sCust=t.value;else if(t.id==='sCamp'){S.sCamp=t.value;const c=byId('campaigns',t.value);if(c?.src){S.sSrc=c.src;rerender()}}
  else if(t.dataset.cq!==undefined){S.cart[+t.dataset.cq].qty=+t.value;rerender()}else if(t.dataset.cp!==undefined){S.cart[+t.dataset.cp].price=+t.value;rerender()}
  else if(t.dataset.tx!==undefined){S.pay[+t.dataset.tx].tx=t.value.trim()}else if(t.dataset.ts!==undefined){S.pay[+t.dataset.ts].st=t.value}else if(t.dataset.pm!==undefined){S.pay[+t.dataset.pm].m=t.value}else if(t.dataset.pa!==undefined){S.pay[+t.dataset.pa].amt=t.value===''?null:+t.value;rerender()}
  else if(t.id==='pf'){S.from=t.value;rerender()}else if(t.id==='pt'){S.to=t.value;rerender()}
