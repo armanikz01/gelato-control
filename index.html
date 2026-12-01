@@ -721,9 +721,18 @@ async function makeLabels(list,fmt,price){
 function regTab(){
  const mo=today().slice(0,7),done=t=>allOps().some(o=>o.type==='exp'&&o.tpl===t&&!o.cancelled&&o.date.startsWith(mo));
  const list=S.templates,todo=list.filter(t=>t.active!==false&&!done(t.id));
- return `<div class="card"><div class="top" style="margin-bottom:8px"><h2 style="margin:0">Регулярные расходы</h2><div class="row"><button class="btn" data-edit="templates|">Добавить шаблон</button><button class="btn p" data-act="accrue" ${todo.length?'':'disabled'}>Начислить за ${mo.slice(5)}.${mo.slice(0,4)} (${todo.length})</button></div></div>
+ return `<div class="card"><div class="top" style="margin-bottom:8px"><h2 style="margin:0">Регулярные расходы</h2><div class="row"><button class="btn" data-edit="templates|">Добавить шаблон</button><button class="btn" data-act="accrueTax">Начислить налог 3% за ${mo.slice(5)}.${mo.slice(0,4)}</button><button class="btn p" data-act="accrue" ${todo.length?'':'disabled'}>Начислить за ${mo.slice(5)}.${mo.slice(0,4)} (${todo.length})</button></div></div>
  ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Шаблон</th><th>Категория</th><th>Направление</th><th class="n">Сумма</th><th>Этот месяц</th></tr></thead><tbody>${list.map(t=>`<tr data-edit="templates|${t.id}" style="cursor:pointer"><td data-l="Шаблон"><b>${esc(t.name)}</b>${t.active===false?' <span class="tag r">выключен</span>':''}</td><td data-l="Категория">${esc(byId('expcats',t.cat)?.name||'')}</td><td data-l="Направление">${LINES[t.l]||'Общий'}</td><td class="n" data-l="Сумма">${m(t.amt)}</td><td data-l="Месяц">${done(t.id)?'<span class="tag">начислено</span>':'<span class="tag w">не начислено</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Добавьте аренду, интернет, оклады и другие повторяющиеся расходы</div>'}
  <p class="mute">Начисление создаёт неоплаченный расход за текущий месяц, по одному на шаблон — повторно за тот же месяц не начислится. Оплату проводите кнопкой «Оплата начисления».</p></div>`;
+}
+async function accrueTax(){
+ const mo=today().slice(0,7),from=mo+'-01',tag='tax-'+mo,rate=+(S.cfg.taxRate??3);
+ if(allOps().some(o=>o.type==='exp'&&o.tpl===tag&&!o.cancelled))throw new Error('Налог за этот месяц уже начислен');
+ const cat=S.expcats.find(c=>c.kind==='tax');if(!cat)throw new Error('Нет категории расходов типа «Налог»');
+ const r=pl(from,today()),rev=Object.values(r.rev).reduce((a,b)=>a+b,0),amt=Math.round(rev*rate/100);
+ if(amt<=0)throw new Error('Нет выручки за месяц — начислять нечего');
+ await post({type:'exp',date:today(),cat:cat.id,amt,l:'',note:`Налог ${rate}% от выручки ${m(rev)} за ${mo}`,to:'',acc:'',tpl:tag,title:cat.name,money:[],pl:[{a:'tax',v:-amt,l:''}]});
+ toast('Начислен налог '+m(amt));
 }
 async function accrue(){const mo=today().slice(0,7);let n=0;for(const t of S.templates){if(t.active===false||allOps().some(o=>o.type==='exp'&&o.tpl===t.id&&!o.cancelled&&o.date.startsWith(mo)))continue;const cat=byId('expcats',t.cat);if(!cat)continue;const d=mo+'-'+String(Math.min(28,Math.max(1,+t.day||1))).padStart(2,'0');await post({type:'exp',date:d,cat:cat.id,amt:+t.amt,l:t.l||'',note:t.name,to:'',acc:'',tpl:t.id,title:cat.name,money:[],pl:[{a:cat.kind==='tax'?'tax':'opex',v:-(+t.amt),l:t.l||''}]});n++}toast(`Начислено: ${n}`)}
 /* импорт */
@@ -772,7 +781,7 @@ document.addEventListener('click',e=>{
  else if(d.act==='shclose')shiftForm(true);
  else if(d.act==='labels')labelForm();
  else if(d.act==='oplabels'){const o=allOps().find(x=>x.id===d.id);const ex={};for(const s2 of o.stock)if(s2.nl)ex[s2.item]=s2.exp;labelForm(o.outs.map(x=>({item:x.item,n:x.pcs,made:o.date,exp:ex[x.item]||''})))}
- else if(d.act==='accrue')run(accrue);
+ else if(d.act==='accrue')run(accrue);else if(d.act==='accrueTax')run(accrueTax);
  else if(d.act==='imptpl')run(impTemplate);
  else if(d.act==='genean'){$('#e_barcode').value=genEan()}
  else if(d.act==='alsave'){const pct={};for(const k in LINES)pct[k]=num('al_'+k);if(val('alM')==='pct'&&Math.abs(Object.values(pct).reduce((a,b)=>a+b,0)-100)>0.01)return toast('Сумма процентов должна быть 100');run(()=>S.db.doc('cfg/main').set({...S.cfg,alloc:{mode:val('alM'),pct}}),'Правило сохранено')}
