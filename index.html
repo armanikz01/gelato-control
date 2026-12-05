@@ -71,7 +71,8 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 tr.x td{opacity:.45;text-decoration:line-through}
 .mute{color:var(--mute);font-size:13px}
 .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--pis);white-space:nowrap}
-.tag.w{background:var(--pea)}.tag.b{background:var(--lavb)}.tag.r{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.tag.w{background:var(--pea)}.tag.b{background:var(--lavb)}.bd{background:var(--bad);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;margin-left:4px}
+.tag.r{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
 .bars{display:flex;align-items:flex-end;gap:3px;height:190px;padding-top:18px}
 .bars div{flex:1;background:var(--em);border-radius:5px 5px 0 0;min-height:2px;position:relative}
 .bars div:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;padding:3px 7px;border-radius:6px;white-space:nowrap;z-index:2}
@@ -148,13 +149,14 @@ const NAV=[
 ['sale','Касса','M4 7h16v13H4zM8 7V4h8v3M8 13h8',['owner','admin','seller']],
 ['stock','Склад','M3 8l9-5 9 5v12H3zM3 8h18M9 20v-7h6v7',ALL],
 ['prod','Производство','M6 3h12l-2 7H8zM8 10v11h8V10',['owner','admin','prod','packer']],
+['req','Заявки','M5 4h14v16H5zM9 9h6M9 13h6M9 17h3',['owner','admin','prod','packer','store','seller']],
 ['buy','Закупки','M3 4h3l3 12h10l2-8H7M10 20h.01M17 20h.01',['owner','admin','store','acct']],
 ['fin','Финансы','M3 6h18v12H3zM3 10h18M7 15h3',['owner','admin','acct']],
 ['rep','Аналитика','M4 20V10M10 20V4M16 20v-7M2 20h20',['owner','admin','acct']],
 ['log','Журнал','M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',ALL],
 ['ref','Справочники','M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',['owner','admin']],
 ['set','Настройки','M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3',['owner']]];
-const COLS=['items','whs','parties','channels','pays','accounts','expcats','recipes','members','campaigns','templates'];
+const COLS=['items','whs','parties','channels','pays','accounts','expcats','recipes','members','campaigns','templates','reqs'];
 const S={db:null,user:null,uid:null,owner:false,role:'seller',cfg:{roles:{}},ops:[],arch:[],names:{},loaded:{},view:'home',per:'month',from:'',to:'',line:'all',cart:[],pay:[],q:'',sCh:'',sW:'',sSrc:'',sCust:'',stW:'',logT:'',logQ:'',repT:'pl',repW:'',sCamp:'',refT:'items',finT:'acc',dirty:false,timer:null,err:''};
 COLS.forEach(c=>S[c]=[]);
 let E={lots:{},bal:{},money:{},cdebt:{},sdebt:{},recv:{},eunp:{}};
@@ -228,13 +230,13 @@ const ico=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function renderNav(){
  const v=NAV.filter(n=>can(n[3]));
  if(!v.find(n=>n[0]===S.view))S.view=v[0][0];
- $('#nav').innerHTML=v.map(n=>`<a href="#${n[0]}" class="${n[0]===S.view?'on':''}">${ico(n[2])}<span>${n[1]}</span></a>`).join('');
+ $('#nav').innerHTML=v.map(n=>`<a href="#${n[0]}" class="${n[0]===S.view?'on':''}">${ico(n[2])}<span>${n[1]}${n[0]==='req'&&S.reqs.filter(r=>r.status==='new').length?`<b class="bd">${S.reqs.filter(r=>r.status==='new').length}</b>`:''}</span></a>`).join('');
  $('#who').textContent=(S.names[S.uid]||'Вы')+' · '+ROLES[S.role];
 }
 function render(){
  if(document.activeElement&&$('#main').contains(document.activeElement)&&document.activeElement.matches('input,select,textarea')&&!S.force){S.dirty=true;return}
  S.force=false;S.dirty=false;renderNav();
- const f={home:vHome,sale:vSale,stock:vStock,prod:vProd,buy:vBuy,fin:vFin,log:vLog,rep:vRep,ref:vRef,set:vSet}[S.view];
+ const f={home:vHome,sale:vSale,stock:vStock,req:vReq,prod:vProd,buy:vBuy,fin:vFin,log:vLog,rep:vRep,ref:vRef,set:vSet}[S.view];
  $('#main').innerHTML=(S.err?`<div class="note" style="margin-bottom:12px">${esc(S.err)}</div>`:'')+f();
  if(S.view==='sale'){const q=$('#q');if(q&&S.focusQ){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
 }
@@ -279,11 +281,19 @@ function vHome(){
  </tbody></table></div><p class="mute">Общие расходы и налоги распределены по направлениям ${(S.cfg.alloc||{}).mode==='pct'?'по заданным процентам':'пропорционально выручке за период'} (правило — в «Настройках»).</p></div>`:''}`;
 }
 
-function saleTiles(){
+const CATS=[['all','Все'],['ice:Джелато','Джелато'],['ice:Сорбеты','Сорбеты'],['subl','Сублиматы'],['nuts','Орехи']];
+const catOk=(i,c)=>c==='all'||(c.startsWith('ice:')?i.line==='ice'&&(i.sub||'')===c.slice(4):i.line===c);
+function saleTiles(){return `<div><div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${CATS.map(([k,t])=>`<button data-cat="${k}" class="${(S.cat||'ice:Джелато')===k?'on':''}">${t}</button>`).join('')}</div>${saleTiles0()}</div>`}
+function saleTiles0(){
  const q=S.q.trim().toLowerCase();
- const list=S.items.filter(i=>i.active!==false&&i.price>0&&(['finished'].includes(i.kind)||i.sell)&&(!q||i.name.toLowerCase().includes(q)||(i.barcode||'')===q));
+ const list=S.items.filter(i=>i.active!==false&&i.price>0&&(['finished'].includes(i.kind)||i.sell)&&catOk(i,S.cat||'ice:Джелато')&&(!q||i.name.toLowerCase().includes(q)||(i.barcode||'')===q));
  if(!list.length)return`<div class="empty">${S.items.some(i=>i.kind==='finished')?'Ничего не найдено':'Добавьте готовую продукцию с ценой в «Справочниках»'}</div>`;
- return `<div class="tiles">${list.slice(0,120).map(i=>{const st=S.sW?stockQty(S.sW,i.id):0;return`<button class="tile ${i.line||''}" data-addc="${i.id}"><b>${esc(i.name)}</b><span class="pr">${m(unitPrice(i))}${i.unit!=='pcs'?' / '+ul(i.unit):''}</span><span class="mute">${st>0?'остаток '+NF3.format(st/uk(i.unit))+' '+ul(i.unit):'<span style="color:var(--bad)">нет в наличии</span>'}</span></button>`}).join('')}</div>`;
+ const SZ=n=>{const m=n.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s?(мл|г|кг)$/);return m?{b:m[1],v:parseFloat(m[2].replace(',','.'))*(m[3]==='кг'?1000:1),s:m[2]+' '+m[3]}:{b:n,v:0,s:''}};
+ const tileOf=(i,lbl)=>{const st=S.sW?stockQty(S.sW,i.id):0;return`<button class="tile ${i.line||''}" data-addc="${i.id}"><b>${esc(lbl)}</b><span class="pr">${m(unitPrice(i))}${i.unit!=='pcs'?' / '+ul(i.unit):''}</span><span class="mute">${st>0?'остаток '+NF3.format(st/uk(i.unit))+' '+ul(i.unit):'<span style="color:var(--bad)">нет в наличии</span>'}</span></button>`};
+ if(S.pick){const its=list.filter(i=>SZ(i.name).b===S.pick).sort((a,b)=>SZ(a.name).v-SZ(b.name).v);return`<button class="btn s" data-grp="__" style="margin-bottom:12px">← Назад</button> <b style="font-size:18px">${esc(S.pick)}</b><div class="tiles" style="margin-top:12px">${its.map(i=>tileOf(i,SZ(i.name).s||i.name)).join('')}</div>`}
+ const G={};for(const i of list){const z=SZ(i.name);(G[z.b]=G[z.b]||[]).push(i)}
+ return `<div class="tiles">${Object.entries(G).map(([b,its])=>{if(its.length===1&&!SZ(its[0].name).s)return tileOf(its[0],b);const mn=Math.min(...its.map(unitPrice));return`<button class="tile ${its[0].line||''}" data-grp="${esc(b)}"><b>${esc(b)}</b><span class="pr">от ${m(mn)}</span><span class="mute">${its.length} вар. · выбрать вес</span></button>`}).join('')}</div>`;
+ /*old*/ return `<div class="tiles">${list.slice(0,120).map(i=>{const st=S.sW?stockQty(S.sW,i.id):0;return`<button class="tile ${i.line||''}" data-addc="${i.id}"><b>${esc(i.name)}</b><span class="pr">${m(unitPrice(i))}${i.unit!=='pcs'?' / '+ul(i.unit):''}</span><span class="mute">${st>0?'остаток '+NF3.format(st/uk(i.unit))+' '+ul(i.unit):'<span style="color:var(--bad)">нет в наличии</span>'}</span></button>`}).join('')}</div>`;
 }
 function vSale(){
  if(!S.sW)S.sW=(S.whs.find(w=>w.type==='store')||S.whs[0])?.id||'';
@@ -318,6 +328,35 @@ function vStock(){
  <div class="row" style="margin-bottom:14px"><div class="seg">${S.whs.map(w=>`<button data-stw="${w.id}" class="${w.id===S.stW?'on':''}">${esc(w.name)}</button>`).join('')}</div>${sc?`<span class="mute">Стоимость остатков: <b>${m(tv)}</b></span>`:''}</div>
  <div class="card">${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Позиция</th><th>Вид</th><th class="n">Остаток</th><th class="n">Масса</th>${sc?'<th class="n">Себест. ед.</th><th class="n">Стоимость</th>':''}<th class="n">Ближайший срок</th></tr></thead><tbody>
  ${list.map(x=>`<tr data-lots="${x.it.id}" style="cursor:pointer"><td data-l="Позиция"><b>${esc(x.it.name)}</b> <span class="mute">${x.lots} парт.</span></td><td data-l="Вид"><span class="tag ${x.it.kind==='finished'?'':'w'}">${KINDS[x.it.kind]}</span></td><td class="n" data-l="Остаток">${NF3.format(x.qty/uk(x.it.unit))} ${ul(x.it.unit)}</td><td class="n" data-l="Масса">${x.it.kind==='finished'&&x.it.net?NF3.format(x.qty*x.it.net/1000)+' кг':''}</td>${sc?`<td class="n" data-l="Себест. ед.">${m(x.val/x.qty*uk(x.it.unit))}</td><td class="n" data-l="Стоимость">${m(x.val)}</td>`:''}<td class="n" data-l="Срок">${x.exp?`<span class="tag ${x.exp<t?'r':x.exp<=soon?'w':'b'}">${dd(x.exp)}</span>`:'—'}</td></tr>`).join('')}</tbody></table></div><p class="mute">Нажмите на строку, чтобы увидеть партии.</p>`:'<div class="empty">На этом складе пока ничего нет. Оприходуйте закупку или введите начальные остатки.</div>'}</div>`;
+}
+
+
+/* заявки на производство */
+const REQST={new:'Новая',work:'В работе',done:'Выполнена',cancel:'Отменена'};
+async function reqFulfilled(op){const id=S.fulfil;S.fulfil='';if(!id)return;await S.db.collection('reqs').doc(id).update({status:'done',doneDate:today(),doneBy:S.uid,opNo:op.no})}
+function reqDone(id){
+ const r=byId('reqs',id);if(!r)return;
+ form('move');S.fulfil=id;
+ const pw=S.whs.find(w=>w.type==='production')?.id;if(pw)$('#fw').value=pw;$('#ft').value=r.w;
+ const box=$('[data-rows="i"]');box.innerHTML=(r.lines||[]).map(()=>TPL.iq()).join('');
+ rowsOf('i').forEach((row,i)=>{const l=r.lines[i],it=byId('items',l.item);row.querySelector('[data-k="item"]').value=l.item;row.querySelector('[data-k="qty"]').value=+(l.qty/uk(it.unit)).toFixed(3)});
+}
+function vReq(){
+ const f=S.reqF||'open',pw=S.whs.find(w=>w.type==='production')?.id,t=today();
+ const all=[...S.reqs].sort((a,b)=>(b.ts||'').localeCompare(a.ts||''));
+ const list=all.filter(r=>f==='all'||(f==='open'?['new','work'].includes(r.status):r.status===f));
+ const wr=can(['owner','admin','store','prod','packer']),isAdm=can(['owner','admin']);
+ const card=r=>{
+  const open=['new','work'].includes(r.status),late=open&&r.need&&r.need<t;
+  const ls=(r.lines||[]).map(l=>{const it=byId('items',l.item);if(!it)return'';const have=pw?stockQty(pw,l.item):0,sh=open&&have<l.qty-1e-6;return`<tr><td data-l="Позиция">${esc(it.name)}</td><td class="n" data-l="Нужно">${NF3.format(l.qty/uk(it.unit))} ${ul(it.unit)}</td>${open?`<td class="n" data-l="В цеху">${NF3.format(have/uk(it.unit))}${sh?` <span class="tag r">не хватает ${NF3.format((l.qty-have)/uk(it.unit))}</span>`:''}</td>`:''}</tr>`}).join('');
+  return`<div class="card" style="margin-bottom:12px"><div class="top" style="margin-bottom:6px"><h2 style="margin:0">${esc(r.no||'Заявка')} → ${esc(byId('whs',r.w)?.name||'—')} <span class="tag ${r.status==='done'?'':r.status==='cancel'?'r':'w'}">${REQST[r.status]||r.status}</span>${late?' <span class="tag r">просрочена</span>':''}</h2><div class="row">${wr&&r.status==='new'?`<button class="btn" data-act="reqwork" data-id="${r.id}">Взять в работу</button>`:''}${wr&&open?`<button class="btn p" data-act="reqdone" data-id="${r.id}">Выполнить (переместить)</button>`:''}${open&&(isAdm||r.by===S.uid)?`<button class="btn" data-act="reqcancel" data-id="${r.id}">Отменить</button>`:''}</div></div>
+  <p class="mute" style="margin:0 0 8px">Создана ${dd(r.date)} · ${esc(S.names[r.by]||'сотрудник')} · нужна к ${dd(r.need)}${r.note?' · '+esc(r.note):''}${r.status==='done'?` · выполнена ${dd(r.doneDate)}${r.opNo?' ('+esc(r.opNo)+')':''}`:''}</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Позиция</th><th class="n">Нужно</th>${open?'<th class="n">В цеху</th>':''}</tr></thead><tbody>${ls}</tbody></table></div></div>`};
+ const fin=S.items.filter(i=>i.kind==='finished'&&i.active!==false).map(i=>({i,q:S.whs.map(w=>stockQty(w.id,i.id))})).filter(x=>x.q.some(v=>v>1e-6)).sort((a,b)=>a.i.name.localeCompare(b.i.name));
+ return`<div class="top"><h1>Заявки</h1><div class="row"><button class="btn p" data-form="req">Новая заявка</button></div></div>
+ <div class="row" style="margin-bottom:14px"><div class="seg">${[['open','Открытые'],['done','Выполненные'],['cancel','Отменённые'],['all','Все']].map(([k,n])=>`<button data-reqf="${k}" class="${f===k?'on':''}">${n}</button>`).join('')}</div></div>
+ ${list.length?list.map(card).join(''):'<div class="card"><div class="empty">Заявок нет. Нажмите «Новая заявка», чтобы отправить заказ технологу.</div></div>'}
+ <details class="card" open><summary style="cursor:pointer;font-weight:800">Остатки готовой продукции по складам</summary>${fin.length?`<div class="scroll"><table class="stack"><thead><tr><th>Позиция</th>${S.whs.map(w=>`<th class="n">${esc(w.name)}</th>`).join('')}</tr></thead><tbody>${fin.map(x=>`<tr><td data-l="Позиция"><b>${esc(x.i.name)}</b></td>${x.q.map((v,k)=>`<td class="n" data-l="${esc(S.whs[k].name)}">${v>1e-6?NF3.format(v/uk(x.i.unit))+' '+ul(x.i.unit):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="empty">Готовой продукции на складах пока нет</div>'}</details>`;
 }
 
 function vProd(){
@@ -399,7 +438,7 @@ function vSet(){
 /* ---------- формы ---------- */
 let FORM=null;
 function openM(title,body,ok,submit){$('#mt').textContent=title;$('#mbody').innerHTML=body;$('#merr').textContent='';$('#mok').textContent=ok||'Провести';$('#mok').style.display=submit?'':'none';FORM=submit;const d=$('#dlg');if(!d.open)d.showModal()}
-const closeM=()=>{$('#dlg').close();FORM=null;if(S.dirty)render()};
+const closeM=()=>{$('#dlg').close();FORM=null;S.fulfil='';if(S.dirty)render()};
 const val=id=>$('#'+id)?.value??'';
 const num=id=>parseFloat(String(val(id)).replace(',','.'))||0;
 const rowsOf=n=>$$(`[data-rows="${n}"] .ln`);
@@ -479,14 +518,18 @@ function form(kind,arg){
    if(loss>0)plE.push({a:'wo',v:-r2(loss*perG),l:outs[0].it.line||(isP?'subl':'ice')});
    return post({type:kind,date,w,title:isP?iname(ins[0].item):(byId('recipes',val('frc'))?.name||outs.map(o=>o.it.name).join(', ')),recipe:isP?'':val('frc'),ver:isP?0:(byId('recipes',val('frc'))?.ver||0),mix,loss,res:resItem?resItem.qty:0,why:val('fwhy'),inputs,outs:outl,cost:r2(total),stock,money:[],pl:plE})});
  }
+ if(kind==='req')return openM('Новая заявка',head(`${whSel('fw',defW('store'),'Куда нужна продукция (склад / точка)')}<label>Нужна к дате<input id="fneed" type="date" value="${addD(today(),1)}"></label><label>Комментарий<input id="fn" placeholder="К 12:00, для кафе"></label>`)+rowsBox('i',TPL.iq(i=>i.kind==='finished'),'iq','fin')+`<p class="mute">Выберите готовую продукцию и количество. Технолог увидит заявку у себя и выполнит.</p>`,'Отправить заявку',async()=>{
+  const w=val('fw'),lines=[];for(const r of rowsOf('i')){const it=byId('items',rv(r,'item')),q=rn(r,'qty');if(it&&q>0)lines.push({item:it.id,qty:q*uk(it.unit)})}
+  if(!lines.length)throw new Error('Добавьте позиции');const d=new Date(),no='ЗЯ-'+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0');
+  await S.db.collection('reqs').doc(uid()).set({no,ts:d.toISOString(),date:today(),need:val('fneed'),w,by:S.uid,lines,note:val('fn').trim(),status:'new'});return null});
  if(kind==='move')return openM('Перемещение между складами',head(`${fDate}${whSel('fw',ice,'Откуда')}${whSel('ft',defW('store'),'Куда')}`)+rowsBox('i',TPL.iq(),'iq'),'Провести',async()=>{
   const w=val('fw'),t=val('ft');if(w===t)throw new Error('Склады должны отличаться');const stock=[];
   for(const r of rowsOf('i')){const it=byId('items',rv(r,'item'));if(!it||rn(r,'qty')<=0)continue;for(const p of fefo(w,it.id,rn(r,'qty')*uk(it.unit))){stock.push({w,lot:p.lot,item:it.id,qty:-p.qty,cost:p.cost},{w:t,lot:p.lot,item:it.id,qty:p.qty,cost:p.cost})}}
-  if(!stock.length)throw new Error('Добавьте позиции');return post({type:'move',date:val('fd'),w,to:t,title:byId('whs',w)?.name+' → '+byId('whs',t)?.name,stock,money:[],pl:[]})});
- if(kind==='wo')return openM('Списание',head(`${fDate}${whSel('fw',S.stW)}<label>Причина<select id="fn"><option>Истёк срок годности</option><option>Брак</option><option>Бой / порча упаковки</option><option>Дегустация</option><option>Технологические потери</option><option>Прочее</option></select></label>`)+rowsBox('i',TPL.iq(),'iq')+`<p class="mute">Списываются партии с ближайшим сроком, включая просроченные.</p>`,'Списать',async()=>{
+  if(!stock.length)throw new Error('Добавьте позиции');const op=await post({type:'move',date:val('fd'),w,to:t,title:byId('whs',w)?.name+' → '+byId('whs',t)?.name,stock,money:[],pl:[]});await reqFulfilled(op);return op});
+ if(kind==='wo')return openM('Списание',head(`${fDate}${whSel('fw',S.stW)}<label>Причина<select id="fn"><optgroup label="Отдано без продажи">${WO_GIVE.map(x=>`<option>${x}</option>`).join('')}</optgroup><optgroup label="Потери">${WO_LOSS.map(x=>`<option>${x}</option>`).join('')}</optgroup></select></label><label>Кому / комментарий<input id="fwho" placeholder="Кому отдали, кто взял"></label>`)+rowsBox('i',TPL.iq(),'iq')+`<p class="mute">Списываются партии с ближайшим сроком, включая просроченные.</p>`,'Списать',async()=>{
   const w=val('fw'),stock=[],plE=[];
   for(const r of rowsOf('i')){const it=byId('items',rv(r,'item'));if(!it||rn(r,'qty')<=0)continue;const p=fefo(w,it.id,rn(r,'qty')*uk(it.unit),true);stock.push(...outMoves(w,it.id,p));plE.push({a:'wo',v:-r2(p.reduce((a,q)=>a+q.qty*q.cost,0)),l:it.line||''})}
-  if(!stock.length)throw new Error('Добавьте позиции');return post({type:'wo',date:val('fd'),w,note:val('fn'),title:val('fn'),stock,money:[],pl:plE})});
+  if(!stock.length)throw new Error('Добавьте позиции');const who=val('fwho').trim();return post({type:'wo',date:val('fd'),w,note:val('fn'),who,title:val('fn')+(who?' · '+who:''),stock,money:[],pl:plE})});
  if(kind==='inv')return openM('Инвентаризация',head(`${fDate}${whSel('fw',S.stW)}`)+`<p class="mute">Введите фактический остаток. Недостача спишется по FEFO, излишек оприходуется по себестоимости последней партии.</p>`+rowsBox('i',TPL.iq(),'iq'),'Провести',async()=>{
   const w=val('fw'),stock=[],plE=[],det=[];
   for(const r of rowsOf('i')){const it=byId('items',rv(r,'item'));if(!it||rv(r,'qty')==='')continue;const fact=rn(r,'qty')*uk(it.unit),book=stockQty(w,it.id),d=fact-book;det.push({item:it.id,book,fact});if(Math.abs(d)<1e-6)continue;
@@ -596,7 +639,9 @@ async function archive(month){
 /* ---------- аналитика и экспорт ---------- */
 const actCamps=()=>{const t=today();return S.campaigns.filter(c=>(!c.from||c.from<=t)&&(!c.to||c.to>=t))};
 function retDone(id){const d={};for(const o of allOps())if(o.type==='ret'&&o.ref===id&&!o.cancelled)for(const l of o.lines)d[l.i]=(d[l.i]||0)+l.qty;return d}
-const REPS={pl:'Прибыль по направлениям',items:'Продажи по товарам и фасовкам',ch:'Продажи по каналам',wh:'Продажи по складам и точкам',emp:'Продажи по сотрудникам',sales:'Список продаж',ads:'Эффективность рекламы',stock:'Складские остатки',prod:'Производство и фасовка',buy:'Закупки',exp:'Расходы по категориям',comm:'Банковские комиссии',tax:'Налоги',cash:'Денежный поток'};
+const WO_LOSS=['Истёк срок годности','Брак','Бой / порча упаковки','Технологические потери','Прочее'];
+const WO_GIVE=['Подарок / бонус клиенту','Дегустация для клиентов','Угощение сотрудникам','Образцы партнёрам / блогерам','Взяли домой (личное)'];
+const REPS={pl:'Прибыль по направлениям',items:'Продажи по товарам и фасовкам',ch:'Продажи по каналам',wh:'Продажи по складам и точкам',emp:'Продажи по сотрудникам',sales:'Список продаж',ads:'Эффективность рекламы',stock:'Складские остатки',prod:'Производство и фасовка',buy:'Закупки',exp:'Расходы по категориям',comm:'Банковские комиссии',tax:'Налоги',cash:'Денежный поток',wo:'Списания и отдано бесплатно'};
 function report(k){
  const[f,t]=range(),L=S.line,ops=allOps().filter(o=>!o.cancelled&&o.date>=f&&o.date<=t),sales=ops.filter(o=>o.type==='sale'),rets=ops.filter(o=>o.type==='ret');
  const inL=it=>L==='all'||it?.line===L;
@@ -622,6 +667,9 @@ function report(k){
   R.rows=Object.values(a).filter(x=>x.it).map(x=>[byId('whs',x.w)?.name||'',x.it.name,KINDS[x.it.kind],r2(x.q/uk(x.it.unit)*1000)/1000,ul(x.it.unit),x.it.kind==='finished'?r2(x.q*(x.it.net||0)/1000):x.it.unit==='pcs'?'':r2(x.q/1000),r2(x.v/x.q*uk(x.it.unit)),r2(x.v),x.exp?dd(x.exp):'']);R.tot=[7]}
  if(k==='prod'){R.cols=[{h:'Дата'},{h:'№'},{h:'Вид'},{h:'Наименование'},{h:'Выпуск'},{h:'Смесь / вход, кг',n:1},{h:'Потери, кг',n:1},{h:'Себестоимость',n:1}];
   R.rows=ops.filter(o=>['prod','pack'].includes(o.type)).map(o=>[dd(o.date),o.no,TYPES[o.type],o.title||'',(o.outs||[]).map(x=>iname(x.item)+' × '+x.pcs).join('; '),r2(o.mix/1000),r2(o.loss/1000),o.cost]);R.tot=[5,6,7]}
+ if(k==='wo'){let loss=0,give=0;R.cols=[{h:'Дата'},{h:'№'},{h:'Склад'},{h:'Причина'},{h:'Группа'},{h:'Кому / комментарий'},{h:'Позиции'},{h:'Себестоимость, ₸',n:1}];
+  R.rows=ops.filter(o=>o.type==='wo'||o.type==='inv').map(o=>{const c=-(o.pl||[]).filter(x=>x.a==='wo'&&(L==='all'||x.l===L)).reduce((a,x)=>a+x.v,0);return{o,c}}).filter(x=>x.o.type==='wo'&&x.c>0).map(({o,c})=>{const g=WO_GIVE.includes(o.note)?'Отдано без продажи':'Потери';if(g==='Потери')loss+=c;else give+=c;const its=[...new Set((o.stock||[]).filter(z=>z.qty<0).map(z=>z.item))].map(id=>byId('items',id)?.name||'—').join(', ');return[dd(o.date),o.no,byId('whs',o.w)?.name||'—',o.note||'—',g,o.who||'',its,r2(c)]}).sort((a,b)=>b[0].localeCompare(a[0]));R.tot=[7];
+  R.note=`Потери: ${m(loss)}. Отдано без продажи: ${m(give)}. Суммы по себестоимости, всё это входит в статью «Списания и потери» отчёта о прибыли.`}
  if(k==='buy'){R.cols=[{h:'Дата'},{h:'№'},{h:'Поставщик'},{h:'Состав'},{h:'Валюта'},{h:'Курс',n:1},{h:'Товар, ₸',n:1},{h:'Доп. расходы, ₸',n:1},{h:'Оплата'}];
   R.rows=ops.filter(o=>o.type==='buy').map(o=>[dd(o.date),o.no,byId('parties',o.party)?.name||'',o.lines.map(l=>iname(l.item)).join(', '),o.cur,o.rate,o.goods,o.extra,o.acc?'оплачено':'в долг']);R.tot=[6,7]}
  if(k==='exp'){const a={};for(const o of ops)if(o.type==='exp')a[o.cat]=(a[o.cat]||0)+o.amt;const r=pl(f,t);R.cols=[{h:'Категория'},{h:'Сумма',n:1}];R.rows=Object.entries(a).map(([c,v])=>[byId('expcats',c)?.name||'',r2(v)]).sort((p,q)=>q[1]-p[1]);if(r.amort)R.rows.push(['Амортизация оборудования',r2(r.amort)]);R.tot=[1]}
@@ -721,9 +769,19 @@ async function makeLabels(list,fmt,price){
 function regTab(){
  const mo=today().slice(0,7),done=t=>allOps().some(o=>o.type==='exp'&&o.tpl===t&&!o.cancelled&&o.date.startsWith(mo));
  const list=S.templates,todo=list.filter(t=>t.active!==false&&!done(t.id));
- return `<div class="card"><div class="top" style="margin-bottom:8px"><h2 style="margin:0">Регулярные расходы</h2><div class="row"><button class="btn" data-edit="templates|">Добавить шаблон</button><button class="btn" data-act="accrueTax">Начислить налог 3% за ${mo.slice(5)}.${mo.slice(0,4)}</button><button class="btn p" data-act="accrue" ${todo.length?'':'disabled'}>Начислить за ${mo.slice(5)}.${mo.slice(0,4)} (${todo.length})</button></div></div>
+ return `<div class="card"><div class="top" style="margin-bottom:8px"><h2 style="margin:0">Регулярные расходы</h2><div class="row"><button class="btn" data-edit="templates|">Добавить шаблон</button><input id="salDate" type="date" value="${today()}" style="width:auto"><button class="btn" data-act="accrueSalary">Начислить зарплату продавца</button><button class="btn" data-act="accrueTax">Начислить налог 3% за ${mo.slice(5)}.${mo.slice(0,4)}</button><button class="btn p" data-act="accrue" ${todo.length?'':'disabled'}>Начислить за ${mo.slice(5)}.${mo.slice(0,4)} (${todo.length})</button></div></div>
  ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>Шаблон</th><th>Категория</th><th>Направление</th><th class="n">Сумма</th><th>Этот месяц</th></tr></thead><tbody>${list.map(t=>`<tr data-edit="templates|${t.id}" style="cursor:pointer"><td data-l="Шаблон"><b>${esc(t.name)}</b>${t.active===false?' <span class="tag r">выключен</span>':''}</td><td data-l="Категория">${esc(byId('expcats',t.cat)?.name||'')}</td><td data-l="Направление">${LINES[t.l]||'Общий'}</td><td class="n" data-l="Сумма">${m(t.amt)}</td><td data-l="Месяц">${done(t.id)?'<span class="tag">начислено</span>':'<span class="tag w">не начислено</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Добавьте аренду, интернет, оклады и другие повторяющиеся расходы</div>'}
  <p class="mute">Начисление создаёт неоплаченный расход за текущий месяц, по одному на шаблон — повторно за тот же месяц не начислится. Оплату проводите кнопкой «Оплата начисления».</p></div>`;
+}
+async function accrueSalary(){
+ const d=val('salDate')||today(),tag='sal-showroom-'+d;
+ if(allOps().some(o=>o.type==='exp'&&o.tpl===tag&&!o.cancelled))throw new Error('Зарплата продавца за '+dd(d)+' уже начислена');
+ const cat=S.expcats.find(c=>c.kind==='salary');if(!cat)throw new Error('Нет категории расходов «Зарплата»');
+ const rev=allOps().filter(o=>o.type==='sale'&&!o.cancelled&&o.w==='showroom'&&o.date===d).reduce((a,o)=>a+(+o.total||0),0);
+ const fix=+(S.cfg.sellerDay??8500),pct=+(S.cfg.sellerPct??5),thr=+(S.cfg.sellerThr??30000);
+ const bonus=Math.round(Math.max(0,rev-thr)*pct/100),amt=fix+bonus;
+ await post({type:'exp',date:d,cat:cat.id,amt,l:'',note:`Продавец шоурума: ${m(fix)} + ${pct}% от ${m(Math.max(0,rev-thr))} (продажи ${m(rev)}, порог ${m(thr)})`,to:'Продавец шоурума',acc:'',tpl:tag,title:cat.name,money:[],pl:[{a:'opex',v:-amt,l:''}]});
+ toast('Начислена зарплата продавца '+m(amt));
 }
 async function accrueTax(){
  const mo=today().slice(0,7),from=mo+'-01',tag='tax-'+mo,rate=+(S.cfg.taxRate??3);
@@ -754,10 +812,13 @@ async function impFile(file){
 /* ---------- события ---------- */
 const run=async(fn,msg)=>{try{await fn();if(msg)toast(msg)}catch(e){toast(e.message||'Ошибка');console.error(e)}};
 document.addEventListener('click',e=>{
- const t=e.target.closest('[data-act],[data-per],[data-line],[data-addc],[data-crm],[data-prm],[data-stw],[data-form],[data-op],[data-fin],[data-ref],[data-edit],[data-addrow],[data-del],[data-lots]');if(!t)return;const d=t.dataset;
+ const t=e.target.closest('[data-act],[data-per],[data-line],[data-cat],[data-grp],[data-addc],[data-reqf],[data-crm],[data-prm],[data-stw],[data-form],[data-op],[data-fin],[data-ref],[data-edit],[data-addrow],[data-del],[data-lots]');if(!t)return;const d=t.dataset;
  if(d.per){S.per=d.per;rerender()}
  else if(d.line){S.line=d.line;rerender()}
- else if(d.addc)addCart(d.addc);
+ else if(d.grp!==undefined){S.pick=d.grp==='__'?'':d.grp;const box=document.getElementById('q')?.nextElementSibling;if(box)box.outerHTML=saleTiles();else rerender()}
+ else if(d.reqf){S.reqF=d.reqf;rerender()}
+ else if(d.cat){S.cat=d.cat;S.pick='';const box=document.getElementById('q')?.nextElementSibling;if(box)box.outerHTML=saleTiles();else rerender()}
+ else if(d.addc){S.pick='';addCart(d.addc)}
  else if(d.crm!==undefined){S.cart.splice(+d.crm,1);rerender()}
  else if(d.prm!==undefined){S.pay.splice(+d.prm,1);rerender()}
  else if(d.stw){S.stW=d.stw;rerender()}
@@ -767,7 +828,7 @@ document.addEventListener('click',e=>{
  else if(d.edit!==undefined){const[c,id]=d.edit.split('|');editRef(c,id)}
  else if(d.op)showOp(d.op);
  else if(d.lots){const it=byId('items',d.lots),ls=lotsOf(S.stW,d.lots),sc=seeCost();openM('Партии: '+it.name,`<div class="scroll"><table><thead><tr><th>Поступила</th><th>Годен до</th><th class="n">Остаток</th>${sc?'<th class="n">Себест. ед.</th>':''}</tr></thead><tbody>${ls.map(l=>`<tr><td>${dd(l.rec)}</td><td>${l.exp?dd(l.exp):'—'}</td><td class="n">${NF3.format(l.qty/uk(it.unit))} ${ul(it.unit)}</td>${sc?`<td class="n">${m(l.cost*uk(it.unit))}</td>`:''}</tr>`).join('')}</tbody></table></div><p class="mute">Порядок строк = порядок списания по FEFO.</p>`,'',null)}
- else if(d.addrow){const box=$(`[data-rows="${d.addrow}"]`);const a=d.arg;const f=d.tpl==='iq'?TPL.iq(a==='raw'?(i=>i.kind==='raw'):a==='ing'?(i=>['ingredient','semi','packaging','material'].includes(i.kind)):undefined):TPL[d.tpl](a);box.insertAdjacentHTML('beforeend',f)}
+ else if(d.addrow){const box=$(`[data-rows="${d.addrow}"]`);const a=d.arg;const f=d.tpl==='iq'?TPL.iq(a==='fin'?(i=>i.kind==='finished'):a==='raw'?(i=>i.kind==='raw'):a==='ing'?(i=>['ingredient','semi','packaging','material'].includes(i.kind)):undefined):TPL[d.tpl](a);box.insertAdjacentHTML('beforeend',f)}
  else if(d.del!==undefined)t.closest('.ln').remove();
  else if(d.act==='close')closeM();
  else if(d.act==='addpay'){S.pay.push({m:S.pays[0]?.id,amt:null});rerender()}
@@ -781,7 +842,7 @@ document.addEventListener('click',e=>{
  else if(d.act==='shclose')shiftForm(true);
  else if(d.act==='labels')labelForm();
  else if(d.act==='oplabels'){const o=allOps().find(x=>x.id===d.id);const ex={};for(const s2 of o.stock)if(s2.nl)ex[s2.item]=s2.exp;labelForm(o.outs.map(x=>({item:x.item,n:x.pcs,made:o.date,exp:ex[x.item]||''})))}
- else if(d.act==='accrue')run(accrue);else if(d.act==='accrueTax')run(accrueTax);
+ else if(d.act==='accrue')run(accrue);else if(d.act==='reqwork')run(()=>S.db.collection('reqs').doc(d.id).update({status:'work',workBy:S.uid,workDate:today()}),'Заявка взята в работу');else if(d.act==='reqcancel'){if(confirm('Отменить заявку?'))run(()=>S.db.collection('reqs').doc(d.id).update({status:'cancel',cancelBy:S.uid}),'Заявка отменена')}else if(d.act==='reqdone')reqDone(d.id);else if(d.act==='accrueSalary')run(accrueSalary);else if(d.act==='accrueTax')run(accrueTax);
  else if(d.act==='imptpl')run(impTemplate);
  else if(d.act==='genean'){$('#e_barcode').value=genEan()}
  else if(d.act==='alsave'){const pct={};for(const k in LINES)pct[k]=num('al_'+k);if(val('alM')==='pct'&&Math.abs(Object.values(pct).reduce((a,b)=>a+b,0)-100)>0.01)return toast('Сумма процентов должна быть 100');run(()=>S.db.doc('cfg/main').set({...S.cfg,alloc:{mode:val('alM'),pct}}),'Правило сохранено')}
@@ -907,6 +968,15 @@ function showLogin(sb,cfg){
 })();
 }
 </script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+/* Сканер штрихкодов: быстрый ввод + Enter, работает без фокуса на поле */
+(function(){let buf='',last=0;document.addEventListener('keydown',e=>{
+ if(S.view!=='sale'||document.querySelector('.modal,.mbk,[data-modal]'))return;
+ const t=e.target;if(t&&/INPUT|TEXTAREA|SELECT/.test(t.tagName)&&t.id!=='q')return;
+ if(t&&t.id==='q')return;
+ const now=Date.now();if(now-last>80)buf='';last=now;
+ if(e.key==='Enter'){if(buf.length>=6){const it=S.items.find(i=>i.barcode&&i.barcode===buf&&i.active!==false);buf='';if(it){e.preventDefault();addCart(it.id)}else toast('Штрихкод не найден')}buf='';return}
+ if(e.key.length===1&&!e.ctrlKey&&!e.metaKey)buf+=e.key});})();
+</script>
 </body>
 </html>
