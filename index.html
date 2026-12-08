@@ -140,7 +140,7 @@ const FMT={ice:[['240 мл',190],['500 мл',400],['1 кг',1000],['2,4 кг',24
 const U={g:{l:'кг',k:1000},ml:{l:'л',k:1000},pcs:{l:'шт',k:1}};
 const uk=u=>(U[u]||U.pcs).k,ul=u=>(U[u]||U.pcs).l;
 const ROLES={owner:'Владелец',admin:'Администратор',prod:'Производство',packer:'Фасовщик',store:'Кладовщик',seller:'Продавец',acct:'Бухгалтер'};
-const TYPES={payerr:'Ошибка оплаты',buy:'Закупка',spay:'Оплата поставщику',prod:'Производство',pack:'Фасовка',move:'Перемещение',wo:'Списание',inv:'Инвентаризация',open:'Начальные остатки',sale:'Продажа',payout:'Выплата площадки',cpay:'Оплата клиента',exp:'Расход',epay:'Оплата начисления',mtr:'Перевод денег',ret:'Возврат',asset:'Оборудование',shift:'Кассовая смена',cdiff:'Расхождение кассы'};
+const TYPES={payerr:'Ошибка оплаты',buy:'Закупка',spay:'Оплата поставщику',prod:'Производство',base:'Замес базы',pack:'Фасовка',move:'Перемещение',wo:'Списание',inv:'Инвентаризация',open:'Начальные остатки',sale:'Продажа',payout:'Выплата площадки',cpay:'Оплата клиента',exp:'Расход',epay:'Оплата начисления',mtr:'Перевод денег',ret:'Возврат',asset:'Оборудование',shift:'Кассовая смена',cdiff:'Расхождение кассы'};
 const ALL=Object.keys(ROLES);
 // Адаптер терминала (ТЗ 6.1). Сейчас ручной режим: код транзакции вводит кассир. Автоматический адаптер подключается здесь.
 const TERM_ADAPTER={name:'manual',auto:false};
@@ -360,8 +360,8 @@ function vReq(){
 }
 
 function vProd(){
- const ps=allOps().filter(o=>['prod','pack'].includes(o.type)).reverse().slice(0,60);
- return `<div class="top"><h1>Производство и фасовка</h1><div class="row"><button class="btn p" data-form="prod">Партия мороженого</button><button class="btn" data-form="pack">Фасовка сублиматов / орехов</button></div></div>
+ const ps=allOps().filter(o=>['prod','pack','base'].includes(o.type)).reverse().slice(0,60);
+ return `<div class="top"><h1>Производство и фасовка</h1><div class="row"><button class="btn p" data-form="prod">Партия мороженого</button><button class="btn" data-form="base">Замес базы</button><button class="btn" data-form="pack">Фасовка сублиматов / орехов</button></div></div>
  <div class="card">${ps.length?`<div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>№</th><th>Вид</th><th>Выпуск</th><th class="n">Смесь / вход</th><th class="n">Потери</th>${seeCost()?'<th class="n">Себестоимость</th>':''}</tr></thead><tbody>
  ${ps.map(o=>`<tr class="${o.cancelled?'x':''}" data-op="${o.id}" style="cursor:pointer"><td data-l="Дата">${dd(o.date)}</td><td data-l="№">${esc(o.no)}</td><td data-l="Вид">${TYPES[o.type]}${o.title?' · '+esc(o.title):''}</td><td data-l="Выпуск">${(o.outs||[]).map(x=>esc(iname(x.item))+' × '+x.pcs).join('<br>')}</td><td class="n" data-l="Вход">${NF3.format((o.mix||0)/1000)} кг</td><td class="n" data-l="Потери">${NF3.format((o.loss||0)/1000)} кг</td>${seeCost()?`<td class="n" data-l="Себест.">${m(o.cost)}</td>`:''}</tr>`).join('')}</tbody></table></div>`:'<div class="empty">Партий пока нет</div>'}</div>`;
 }
@@ -459,7 +459,7 @@ const head=(fields)=>`<div class="f">${fields}</div>`;
 const fDate=`<label>Дата<input id="fd" type="date" value="${today()}"></label>`;
 const whSel=(id,sel,lab)=>`<label>${lab||'Склад'}<select id="${id}">${opts(S.whs,sel)}</select></label>`;
 const accSel=(id,lab,empty)=>`<label>${lab}<select id="${id}">${opts(S.accounts,'',empty)}</select></label>`;
-const mkNo=t=>{const d=new Date();return({payerr:'ОШ',buy:'ЗК',spay:'ОП',prod:'ПР',pack:'ФС',move:'ПМ',wo:'СП',inv:'ИН',open:'НО',sale:'ПД',payout:'ВП',cpay:'ОК',exp:'РС',epay:'ОН',mtr:'ПС',ret:'ВЗ',asset:'ОБ',shift:'СМ',cdiff:'РК'}[t]||'ОП')+'-'+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'-'+Math.random().toString(36).slice(2,4).toUpperCase()};
+const mkNo=t=>{const d=new Date();return({payerr:'ОШ',buy:'ЗК',spay:'ОП',prod:'ПР',base:'ЗБ',pack:'ФС',move:'ПМ',wo:'СП',inv:'ИН',open:'НО',sale:'ПД',payout:'ВП',cpay:'ОК',exp:'РС',epay:'ОН',mtr:'ПС',ret:'ВЗ',asset:'ОБ',shift:'СМ',cdiff:'РК'}[t]||'ОП')+'-'+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'-'+Math.random().toString(36).slice(2,4).toUpperCase()};
 async function post(op){
  const id=uid();op.id=id;op.no=mkNo(op.type);op.ts=new Date().toISOString();op.by=S.uid||'';op.date=op.date||today();
  await S.db.collection('ops').doc(id).set(JSON.parse(JSON.stringify(op)));
@@ -488,6 +488,16 @@ function form(kind,arg){
  if(kind==='spay')return openM('Оплата поставщику',head(`${fDate}<label>Поставщик / карго<select id="fp">${opts(S.parties.filter(p=>p.kind!=='customer'),'','— выберите —')}</select></label>${accSel('facc','Со счёта')}<label>Сумма, ₸<input id="fa" type="number" step="any"></label><label>Комиссия перевода, ₸<input id="ff" type="number" step="any"></label><label>Комментарий<input id="fn"></label>`),'Провести',async()=>{
   const amt=num('fa'),fee=num('ff');if(!val('fp')||amt<=0)throw new Error('Укажите поставщика и сумму');
   return post({type:'spay',date:val('fd'),party:val('fp'),acc:val('facc'),amt,fee,note:val('fn'),title:byId('parties',val('fp'))?.name,money:[{acc:val('facc'),amt:-(amt+fee)}],pl:fee?[{a:'comm',v:-fee,l:''}]:[]})});
+ if(kind==='base')return openM('Замес базы (полуфабрикат)',head(`${fDate}${whSel('fw',ice)}<label>Рецептура<select id="frc">${opts(S.recipes,'','Без рецептуры')}</select></label><label>Объём смеси, кг<input id="fmix" type="number" step="any" placeholder="по рецептуре"></label>`)+`<h2 style="margin:0">Ингредиенты <button type="button" class="btn s" data-act="fillrec">Заполнить по рецептуре</button></h2>`+rowsBox('i','','iq','ing')+head(`<label>Какая база получилась<select id="fsemi">${S.items.filter(i=>i.kind==='semi'&&i.active!==false).map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join('')}</select></label><label>Фактический выход, кг<input id="fout" type="number" step="any"></label><label>Годен до<input id="fexp" type="date" placeholder="по сроку позиции"></label><label>Комментарий<input id="fwhy" placeholder="холодная программа Ready"></label>`)+`<p class="mute">Ингредиенты списываются по FEFO. Себестоимость базы = стоимость ингредиентов, делённая на фактический выход. Потом базу можно выбирать как ингредиент в партии мороженого. Если нужной базы нет в списке, добавьте её в «Справочниках» с видом «Полуфабрикат (смесь)».</p>`,'Провести',async()=>{
+   const w=val('fw'),date=val('fd'),sid=val('fsemi'),out=num('fout');
+   if(!sid)throw new Error('Выберите базу или создайте её в справочнике (вид «Полуфабрикат»)');if(!(out>0))throw new Error('Укажите фактический выход в кг');
+   const ins=rowsOf('i').map(r=>{const it=byId('items',rv(r,'item'));return it&&rn(r,'qty')>0?{item:it.id,qty:rn(r,'qty')*uk(it.unit)}:null}).filter(Boolean);
+   if(!ins.length)throw new Error('Добавьте ингредиенты');
+   const stock=[],inputs=[];let cost=0;
+   for(const x of ins){const p=fefo(w,x.item,x.qty);stock.push(...outMoves(w,x.item,p));const c=p.reduce((a,q)=>a+q.qty*q.cost,0);cost+=c;inputs.push({item:x.item,qty:x.qty,cost:c})}
+   const si=byId('items',sid),g=out*1000,exp=val('fexp')||(si.shelf?addD(date,+si.shelf):'');
+   stock.push({w,lot:'L'+uid()+'b',item:sid,qty:g,cost:cost/g,nl:1,exp});
+   return post({type:'base',date,w,title:si.name,recipe:val('frc'),ver:byId('recipes',val('frc'))?.ver||0,mix:g,loss:0,res:0,why:val('fwhy'),inputs,outs:[{item:sid,pcs:out,cost}],cost:r2(cost),stock,money:[],pl:[]})});
  if(kind==='prod'||kind==='pack'){
   const isP=kind==='pack';
   return openM(isP?'Фасовка сублиматов и орехов':'Партия мороженого',head(`${fDate}${whSel('fw',ice)}${isP?'':`<label>Рецептура<select id="frc">${opts(S.recipes,'','Без рецептуры')}</select></label><label>Объём смеси, кг<input id="fmix" type="number" step="any" placeholder="по рецептуре"></label>`}`)+
@@ -666,7 +676,7 @@ function report(k){
   R.cols=[{h:'Склад'},{h:'Позиция'},{h:'Вид'},{h:'Остаток',n:1},{h:'Ед.'},{h:'Масса, кг',n:1},{h:'Себест. ед.',n:1},{h:'Стоимость',n:1},{h:'Ближайший срок'}];
   R.rows=Object.values(a).filter(x=>x.it).map(x=>[byId('whs',x.w)?.name||'',x.it.name,KINDS[x.it.kind],r2(x.q/uk(x.it.unit)*1000)/1000,ul(x.it.unit),x.it.kind==='finished'?r2(x.q*(x.it.net||0)/1000):x.it.unit==='pcs'?'':r2(x.q/1000),r2(x.v/x.q*uk(x.it.unit)),r2(x.v),x.exp?dd(x.exp):'']);R.tot=[7]}
  if(k==='prod'){R.cols=[{h:'Дата'},{h:'№'},{h:'Вид'},{h:'Наименование'},{h:'Выпуск'},{h:'Смесь / вход, кг',n:1},{h:'Потери, кг',n:1},{h:'Себестоимость',n:1}];
-  R.rows=ops.filter(o=>['prod','pack'].includes(o.type)).map(o=>[dd(o.date),o.no,TYPES[o.type],o.title||'',(o.outs||[]).map(x=>iname(x.item)+' × '+x.pcs).join('; '),r2(o.mix/1000),r2(o.loss/1000),o.cost]);R.tot=[5,6,7]}
+  R.rows=ops.filter(o=>['prod','pack','base'].includes(o.type)).map(o=>[dd(o.date),o.no,TYPES[o.type],o.title||'',(o.outs||[]).map(x=>iname(x.item)+' × '+x.pcs).join('; '),r2(o.mix/1000),r2(o.loss/1000),o.cost]);R.tot=[5,6,7]}
  if(k==='wo'){let loss=0,give=0;R.cols=[{h:'Дата'},{h:'№'},{h:'Склад'},{h:'Причина'},{h:'Группа'},{h:'Кому / комментарий'},{h:'Позиции'},{h:'Себестоимость, ₸',n:1}];
   R.rows=ops.filter(o=>o.type==='wo'||o.type==='inv').map(o=>{const c=-(o.pl||[]).filter(x=>x.a==='wo'&&(L==='all'||x.l===L)).reduce((a,x)=>a+x.v,0);return{o,c}}).filter(x=>x.o.type==='wo'&&x.c>0).map(({o,c})=>{const g=WO_GIVE.includes(o.note)?'Отдано без продажи':'Потери';if(g==='Потери')loss+=c;else give+=c;const its=[...new Set((o.stock||[]).filter(z=>z.qty<0).map(z=>z.item))].map(id=>byId('items',id)?.name||'—').join(', ');return[dd(o.date),o.no,byId('whs',o.w)?.name||'—',o.note||'—',g,o.who||'',its,r2(c)]}).sort((a,b)=>b[0].localeCompare(a[0]));R.tot=[7];
   R.note=`Потери: ${m(loss)}. Отдано без продажи: ${m(give)}. Суммы по себестоимости, всё это входит в статью «Списания и потери» отчёта о прибыли.`}
