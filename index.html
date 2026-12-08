@@ -245,6 +245,17 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(S.dirty&&!(document.
 const perSeg=()=>`<div class="seg">${[['today','Сегодня'],['yest','Вчера'],['week','Неделя'],['month','Месяц'],['year','Год'],['custom','Период']].map(([k,t])=>`<button data-per="${k}" class="${S.per===k?'on':''}">${t}</button>`).join('')}</div>${S.per==='custom'?`<input type="date" id="pf" value="${S.from}" style="width:auto"><input type="date" id="pt" value="${S.to}" style="width:auto">`:''}`;
 const lineSeg=()=>`<div class="seg">${[['all','Весь бизнес'],...Object.entries(LINES)].map(([k,t])=>`<button data-line="${k}" class="${S.line===k?'on':''}">${t}</button>`).join('')}</div>`;
 
+function attn(){
+ const t=today(),soon=addD(t,7);let exp=0,old=0;const seen={};
+ for(const k in E.bal){if(E.bal[k]<=1e-6)continue;const L=E.lots[k.split('|')[1]];if(!L||!L.exp)continue;if(L.exp<t)old++;else if(L.exp<=soon)exp++}
+ const rq=S.reqs.filter(r=>['new','work'].includes(r.status)),late=rq.filter(r=>r.need&&r.need<t).length;
+ const unp=Object.values(E.eunp||{}).length;
+ const it=[];
+ if(old)it.push(['r',`Просрочено партий: ${old}`,'#stock']);
+ if(exp)it.push(['w',`Срок истекает за 7 дней: ${exp} парт.`,'#stock']);
+ if(rq.length)it.push([late?'r':'w',`Открытых заявок: ${rq.length}${late?`, просрочено ${late}`:''}`,'#req']);
+ if(unp)it.push(['w',`Неоплаченных начислений: ${unp}`,'#fin']);
+ return `<div class="card" style="margin-top:14px"><h2>Требует внимания</h2>${it.length?it.map(x=>`<a class="hb" style="grid-template-columns:minmax(0,1fr) auto;text-decoration:none;color:inherit" href="${x[2]}"><span>${x[1]}</span><span class="tag ${x[0]}">открыть</span></a>`).join(''):'<p class="mute">Всё в порядке: просрочки, открытых заявок и неоплаченных начислений нет.</p>'}</div>`}
 function vHome(){
  const[f,t]=range(),r=pl(f,t),v=lineView(r,S.line),td=lineView(pl(today(),today()),S.line);
  const cash=Object.values(E.money).reduce((a,b)=>a+b,0);
@@ -267,6 +278,7 @@ function vHome(){
  <div class="k lav"><span>Деньги на счетах</span><b>${m(cash)}</b></div>
  <div class="k"><span>Склад по себестоимости</span><b>${m(stockV)}</b></div>`:''}
  </div>
+ ${showC?attn():''}
  <div class="grid g2">
  <div class="card"><h2>Выручка по ${byM?'месяцам':'дням'}</h2><div class="bars">${bk.map(k=>`<div style="height:${buckets[k]/mx*100}%" data-t="${byM?k:dd(k)}: ${m(buckets[k])}"></div>`).join('')}</div><div class="axis"><span>${byM?bk[0]:dd(bk[0])}</span><span>${byM?bk[bk.length-1]:dd(bk[bk.length-1])}</span></div></div>
  <div class="card"><h2>Продажи по каналам</h2>${chs.length?chs.map(([c,x])=>`<div class="hb"><span>${esc(byId('channels',c)?.name||'—')}</span><i style="width:${x/cmx*100}%"></i><b>${m(x)}</b></div>`).join(''):'<div class="empty">Продаж за период нет</div>'}
