@@ -19,7 +19,6 @@ select id, data->>'name' as название, data->>'sub' as подкатего
       or (data->>'sub' = 'Сорбеты' and data->>'name' not ilike '%манго%' and data->>'name' not ilike '%малин%' and data->>'name' not ilike '%вишн%')
       then 'В АРХИВ'
     when data->>'name' ~* '^карамель(\s|$)' then 'ПЕРЕИМЕНОВАТЬ → Солёная карамель'
-    when data->>'name' ilike '%сникерс%' and data->>'active' = 'false' then 'ВЕРНУТЬ ИЗ АРХИВА (11-й вкус)'
     else 'оставить'
   end as действие
 from public.docs
