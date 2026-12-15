@@ -563,7 +563,7 @@ function form(kind,arg){
     if(res>0.5){if(val('fres')==='loss')loss=res;else resItem={item:val('fres'),qty:res}}}
    const stock=[],inputs=[];let mixCost=0;
    for(const x of ins){const p=fefo(w,x.item,x.qty);stock.push(...outMoves(w,x.item,p));const c=p.reduce((a,q)=>a+q.qty*q.cost,0);mixCost+=c;inputs.push({item:x.item,qty:x.qty,cost:c})}
-   const perG=mixCost/mix;
+   const perG=perGram(mixCost,mix);
    let exp0=val('fexp');if(!exp0&&isP){const L=E.lots[stock[0].lot];exp0=L?.exp||''}
    const outl=[];let total=mixCost,pkTot=0;
    for(const o of outs){let pk=0;for(const pr of o.it.pack||[]){const q=pr.qty*o.pcs*uk(byId('items',pr.item)?.unit);if(q<=0)continue;const p=fefo(w,pr.item,q);stock.push(...outMoves(w,pr.item,p));pk+=p.reduce((a,z)=>a+z.qty*z.cost,0)}
@@ -756,6 +756,8 @@ const loadJs=u=>libs[u]||(libs[u]=new Promise((ok,no)=>{const s=document.createE
 async function saveFile(name,data){const type=/pdf$/i.test(name)?'application/pdf':'application/octet-stream';const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}
 const fname=(R,ext)=>`${R.title} ${R.sub.split(' · ')[0].replace(/[^\d.— ]/g,'').trim()}.${ext}`.replace(/[\\/:*?"<>|]/g,'-');
 function csvOut(name,rows){const q=v=>{v=v==null?'':String(v);return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};return saveFile(name,'\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'))}
+/* Себестоимость 1 г смеси; при нулевой массе смеси стоимость стала бы NaN/∞ и испортила бы партии */
+const perGram=(cost,mix)=>{if(!(mix>0))throw new Error('Масса смеси равна нулю. Укажите «Фактическую массу смеси» или ингредиенты в кг/л');return cost/mix};
 const csvNum=v=>String(+(+v).toFixed(3)).replace('.',',');
 const csvSplit=n=>{const m=String(n||'').match(/^(.*?)[\s,]+(\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л))$/i);return m?[m[1].trim(),m[2].replace(/\s+/g,' ').replace(/(\d)(кг|г|мл|л)/i,'$1 $2').toLowerCase()]:[String(n||'').trim(),'']};
 function csvSales(ret){const rows=[['дата','вкус','фасовка','количество','цена','статус','id','товар в каталоге','операция']];
