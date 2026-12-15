@@ -19,6 +19,7 @@ select id, data->>'name' as название, data->>'sub' as подкатего
       or (data->>'sub' = 'Сорбеты' and data->>'name' not ilike '%манго%' and data->>'name' not ilike '%малин%' and data->>'name' not ilike '%вишн%')
       then 'В АРХИВ'
     when data->>'name' ~* '^карамель(\s|$)' then 'ПЕРЕИМЕНОВАТЬ → Солёная карамель'
+    when data->>'name' ~* '^арахис(\s|$)' then 'ПЕРЕИМЕНОВАТЬ → Сникерс'
     else 'оставить'
   end as действие
 from public.docs
@@ -52,15 +53,23 @@ update public.docs
 set data = jsonb_set(data, '{name}', to_jsonb('Солёная карамель' || substr(data->>'name', 9))), updated_at = now()
 where coll = 'items' and data->>'kind' = 'finished' and data->>'name' ~* '^карамель(\s|$)';
 
+-- «Арахис» → «Сникерс» (решение владельца: арахиса не будет, вместо него Сникерс). Только название:
+-- id, рецептура, цена, остатки и история продаж сохраняются. «Арахис 1 кг» → «Сникерс 1 кг» (и 240 мл, 500 мл).
+-- ВНИМАНИЕ: у «Сникерса» пока рецептура и себестоимость бывшего «Арахиса» — до новой рецептуры считать недостоверной.
+update public.docs
+set data = jsonb_set(data, '{name}', to_jsonb('Сникерс' || substr(data->>'name', 7))), updated_at = now()
+where coll = 'items' and data->>'kind' = 'finished' and data->>'name' ~* '^арахис(\s|$)';
+
 -- «Bubble Gum» уже есть в базе (латиницей) — переименование и дубль не нужны.
 -- «Сливочное» НЕ трогаем: решение за владельцем (он называл «молочное»).
 
 commit;
 
--- ШАГ 4. Итоговая проверка: активных позиций должно быть ровно 33 (11 вкусов × 3 фасовки).
+-- ШАГ 4. Итоговая проверка: активных позиций должно быть ровно 33 (11 вкусов × 3 фасовки), из них «Сникерс» — 3.
 select data->>'name' as название from public.docs
 where coll='items' and data->>'kind'='finished' and coalesce(data->>'line','ice')='ice'
   and coalesce(data->>'active','true') <> 'false' order by 1;
+-- Ожидание: строк 33; среди них «Сникерс 1 кг», «Сникерс 240 мл», «Сникерс 500 мл»; «Арахис» отсутствует.
 
 -- ОТКАТ (если что-то не так): вернуть позиции из резервной копии.
 -- update public.docs d set data = b.data, updated_at = now()
