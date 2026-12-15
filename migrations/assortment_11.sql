@@ -18,16 +18,15 @@ select id, data->>'name' as название, data->>'sub' as подкатего
       or data->>'name' ilike '%лесной орех%' or data->>'name' ilike '%тирамису%' or data->>'name' ilike '%айриш%'
       or (data->>'sub' = 'Сорбеты' and data->>'name' not ilike '%манго%' and data->>'name' not ilike '%малин%' and data->>'name' not ilike '%вишн%')
       then 'В АРХИВ'
-    when data->>'name' ilike '%карамел%' and data->>'name' not ilike '%брюле%' and data->>'name' not ilike '%солён%' and data->>'name' not ilike '%солен%'
-      then 'ПЕРЕИМЕНОВАТЬ → солёная карамель'
     when data->>'name' ilike '%голубое небо%' then 'ПЕРЕИМЕНОВАТЬ → бабл гам'
+    when data->>'name' ilike '%сникерс%' and data->>'active' = 'false' then 'ВЕРНУТЬ ИЗ АРХИВА (11-й вкус)'
     else 'оставить'
   end as действие
 from public.docs
 where coll = 'items' and data->>'kind' = 'finished' and coalesce(data->>'line','ice') = 'ice'
 order by 5, 2;
 
--- ШАГ 1–3 выполнять одним запуском (в одной транзакции).
+-- ШАГ 1–4 выполнять одним запуском (в одной транзакции).
 begin;
 
 -- ШАГ 1. Резервная копия затрагиваемых позиций (для отката). Если таблица уже есть — стоп, не затирать.
@@ -48,24 +47,20 @@ where coll = 'items' and data->>'kind' = 'finished' and coalesce(data->>'line','
   );
 
 -- ШАГ 3. Переименования.
-update public.docs
-set data = jsonb_set(data, '{name}', to_jsonb('Солёная карамель'::text)), updated_at = now()
-where coll = 'items' and data->>'kind' = 'finished'
-  and data->>'name' ilike '%карамел%' and data->>'name' not ilike '%брюле%'
-  and data->>'name' not ilike '%солён%' and data->>'name' not ilike '%солен%'
-  and lower(trim(data->>'name')) = 'карамель';   -- только точное «Карамель»; иное — вручную, см. просмотр
+-- «Карамель» переименовывать не нужно: по словам владельца в базе она уже «Солёная карамель».
 
 update public.docs
 set data = jsonb_set(data, '{name}', to_jsonb('Бабл гам'::text)), updated_at = now()
 where coll = 'items' and data->>'kind' = 'finished'
   and lower(trim(data->>'name')) = 'голубое небо';
 
--- ШАГ 4. 11-й ВКУС — ЗАГЛУШКА. Название владелец ещё не прислал, ничего не придумываем.
--- Когда название будет известно: либо переименовать/вернуть из архива существующую позицию, либо создать новую
--- в программе (Справочники → Позиции) — так сразу заполнятся цена, штрихкод, рецептура.
--- Пример возврата из архива (раскомментировать и подставить id и название):
--- update public.docs set data = jsonb_set(jsonb_set(data,'{active}','true'::jsonb),'{name}',to_jsonb('<НАЗВАНИЕ 11-го ВКУСА>'::text)), updated_at=now()
---   where coll='items' and id='<ID позиции>';
+-- ШАГ 4. 11-й вкус — «Сникерс». По словам владельца он уже есть в базе, в архиве: возвращаем из архива.
+-- (Если в просмотре ШАГА 0 «Сникерса» нет — этот шаг ничего не изменит; тогда создать позицию в программе:
+--  Справочники → Позиции → вид «Готовая продукция», направление «Мороженое», подкатегория «Джелато».)
+update public.docs
+set data = jsonb_set(data, '{active}', 'true'::jsonb), updated_at = now()
+where coll = 'items' and data->>'kind' = 'finished' and coalesce(data->>'line','ice') = 'ice'
+  and data->>'name' ilike '%сникерс%' and data->>'active' = 'false';
 
 commit;
 
