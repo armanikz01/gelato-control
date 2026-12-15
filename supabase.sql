@@ -89,11 +89,15 @@ create policy docs_insert on public.docs for insert to authenticated
   with check (public.can_write(coll, id, data->>'type'));
 
 create policy docs_update on public.docs for update to authenticated
-  using (public.can_write(coll, id, data->>'type'))
-  with check (public.can_write(coll, id, data->>'type'));
+  using (public.can_write(coll, id, data->>'type')
+         and not (coll = 'ops' and public.my_role() = 'seller' and data->>'type' <> 'shift'))
+  with check (public.can_write(coll, id, data->>'type')
+         and not (coll = 'ops' and public.my_role() = 'seller' and data->>'type' <> 'shift'));
 
+-- Продавец не может изменять и удалять операции (кроме закрытия своей смены) — решение владельца 15.12.2026
 create policy docs_delete on public.docs for delete to authenticated
-  using (public.can_write(coll, id, data->>'type'));
+  using (public.can_write(coll, id, data->>'type')
+         and not (coll = 'ops' and public.my_role() = 'seller'));
 
 -- 7. Первичная настройка владельца (выполнить ОДИН раз, после создания его учётной записи в Authentication → Users).
 --    Вместо <UUID-ВЛАДЕЛЬЦА> вставить id пользователя из Authentication → Users.
