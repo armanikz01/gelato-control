@@ -14,11 +14,11 @@
 select id, data->>'name' as название, data->>'sub' as подкатегория, data->>'active' as активна,
   case
     when data->>'name' ilike '%молочн%' or data->>'name' ilike '%пломбир%' or data->>'name' ilike '%брюле%'
-      or data->>'name' ilike '%капучино%' or data->>'name' ilike '%рафаэлло%' or data->>'name' ilike '%рафаело%'
+      or data->>'name' ilike '%капучино%' or data->>'name' ilike '%рафаэлло%' or data->>'name' ilike '%рафаело%' or data->>'name' ilike '%rafaello%' or data->>'name' ilike '%rafaelo%'
       or data->>'name' ilike '%лесной орех%' or data->>'name' ilike '%тирамису%' or data->>'name' ilike '%айриш%'
       or (data->>'sub' = 'Сорбеты' and data->>'name' not ilike '%манго%' and data->>'name' not ilike '%малин%' and data->>'name' not ilike '%вишн%')
       then 'В АРХИВ'
-    when data->>'name' ilike '%голубое небо%' then 'ПЕРЕИМЕНОВАТЬ → бабл гам'
+    when data->>'name' ~* '^карамель(\s|$)' then 'ПЕРЕИМЕНОВАТЬ → Солёная карамель'
     when data->>'name' ilike '%сникерс%' and data->>'active' = 'false' then 'ВЕРНУТЬ ИЗ АРХИВА (11-й вкус)'
     else 'оставить'
   end as действие
@@ -26,7 +26,7 @@ from public.docs
 where coll = 'items' and data->>'kind' = 'finished' and coalesce(data->>'line','ice') = 'ice'
 order by 5, 2;
 
--- ШАГ 1–4 выполнять одним запуском (в одной транзакции).
+-- ШАГ 1–3 выполнять одним запуском (в одной транзакции).
 begin;
 
 -- ШАГ 1. Резервная копия затрагиваемых позиций (для отката). Если таблица уже есть — стоп, не затирать.
@@ -40,31 +40,32 @@ where coll = 'items' and data->>'kind' = 'finished' and coalesce(data->>'line','
   and coalesce(data->>'active','true') <> 'false'
   and (
        data->>'name' ilike '%молочн%' or data->>'name' ilike '%пломбир%' or data->>'name' ilike '%брюле%'
-    or data->>'name' ilike '%капучино%' or data->>'name' ilike '%рафаэлло%' or data->>'name' ilike '%рафаело%'
+    or data->>'name' ilike '%капучино%' or data->>'name' ilike '%рафаэлло%' or data->>'name' ilike '%рафаело%' or data->>'name' ilike '%rafaello%' or data->>'name' ilike '%rafaelo%'
     or data->>'name' ilike '%лесной орех%' or data->>'name' ilike '%тирамису%' or data->>'name' ilike '%айриш%'
     -- все сорбеты, кроме манго, малины, вишни:
     or (data->>'sub' = 'Сорбеты' and data->>'name' not ilike '%манго%' and data->>'name' not ilike '%малин%' and data->>'name' not ilike '%вишн%')
   );
 
 -- ШАГ 3. Переименования.
--- «Карамель» переименовывать не нужно: по словам владельца в базе она уже «Солёная карамель».
-
+-- «Карамель» → «Солёная карамель» (для всех фасовок: «Карамель 1 кг» → «Солёная карамель 1 кг»).
+-- Меняется только начало названия; «Солёная карамель…» повторно не трогается.
 update public.docs
-set data = jsonb_set(data, '{name}', to_jsonb('Бабл гам'::text)), updated_at = now()
-where coll = 'items' and data->>'kind' = 'finished'
-  and lower(trim(data->>'name')) = 'голубое небо';
+set data = jsonb_set(data, '{name}', to_jsonb('Солёная карамель' || substr(data->>'name', 9))), updated_at = now()
+where coll = 'items' and data->>'kind' = 'finished' and data->>'name' ~* '^карамель(\s|$)';
 
--- ШАГ 4. 11-й вкус — «Сникерс». По словам владельца он уже есть в базе, в архиве: возвращаем из архива.
--- (Если в просмотре ШАГА 0 «Сникерса» нет — этот шаг ничего не изменит; тогда создать позицию в программе:
---  Справочники → Позиции → вид «Готовая продукция», направление «Мороженое», подкатегория «Джелато».)
-update public.docs
-set data = jsonb_set(data, '{active}', 'true'::jsonb), updated_at = now()
-where coll = 'items' and data->>'kind' = 'finished' and coalesce(data->>'line','ice') = 'ice'
-  and data->>'name' ilike '%сникерс%' and data->>'active' = 'false';
+-- «Голубое небо» в базе нет; «Bubble Gum» уже есть (латиницей) — переименование и дубль не нужны.
+-- «Сливочное» НЕ трогаем: решение за владельцем (он называл «молочное»).
+
+-- ШАГ 4 (НЕОБЯЗАТЕЛЬНЫЙ, по умолчанию выключен). После шагов 2–3 в базе остаётся ровно 11 активных вкусов,
+-- так что 11-й вкус уже есть. «Сникерс» в базе нет; если владелец захочет его добавить (12-й вкус или взамен другого) —
+-- создать позицию в программе: Справочники → Позиции → «Готовая продукция», «Мороженое», «Джелато», на каждую фасовку.
+-- Ничего выполнять здесь не нужно. Пример возврата позиции из архива по названию (раскомментировать при необходимости):
+-- update public.docs set data = jsonb_set(data,'{active}','true'::jsonb), updated_at = now()
+--   where coll='items' and data->>'kind'='finished' and data->>'name' ilike '%<название>%' and data->>'active'='false';
 
 commit;
 
--- ШАГ 5. Проверка: должно остаться 11 активных вкусов (с учётом 11-го).
+-- ШАГ 5. Проверка: активных позиций должно быть 33 (11 вкусов × 3 фасовки).
 select data->>'name' as название from public.docs
 where coll='items' and data->>'kind'='finished' and coalesce(data->>'line','ice')='ice'
   and coalesce(data->>'active','true') <> 'false' order by 1;
