@@ -1044,7 +1044,7 @@ function showLogin(sb,cfg){
  const done=()=>{if(['ops','archive','cfg',...COLS].every(k=>S.loaded[k])){clearTimeout(slow);S.err=''}};
  const onErr=k=>e=>{S.loaded[k]=1;S.err=/permission|policy|42501/i.test(e.message||'')?'Нет доступа к данным. Попросите владельца добавить вас в программу.':'Ошибка загрузки: '+(e.message||e.code);done();rerender()};
  db.ready.catch(e=>{S.err=/policy|42501|permission/i.test(e.message||'')?'Нет доступа к данным. Попросите владельца добавить вас в программу.':'Не удалось загрузить данные: '+(e.message||'ошибка сети');rerender()});
- const setRole=()=>{S.role=S.owner?'owner':((S.cfg.roles||{})[S.uid]||'seller')};
+ const setRole=()=>{S.role=S.owner?'owner':((S.cfg.roles||{})[S.uid]||'seller');const h=location.hash.slice(1);if(NAV.some(n=>n[0]===h&&can(n[3])))S.view=h};
  const names=()=>{S.members.forEach(x=>{S.names[x.id]=x.name||''});renderNav()};
  COLS.forEach(c=>db.collection(c).onSnapshot(s=>{S[c]=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)S.loaded[c]=1;done();if(c==='members')names();rerender()},onErr(c)));
  db.doc('cfg/main').onSnapshot(s=>{S.cfg=s.exists?s.data():{roles:{}};if(!s.metadata.fromCache)S.loaded.cfg=1;setRole();done();rerender()},onErr('cfg'));
