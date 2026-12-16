@@ -682,6 +682,7 @@ function showOp(id){
 }
 async function cancelOp(id){
  const o=allOps().find(x=>x.id===id);
+ if(o.type==='sale'&&allOps().some(r=>r.type==='ret'&&r.ref===id&&!r.cancelled))throw new Error('Нельзя отменить: по этой продаже есть возврат. Сначала отмените возврат.');
  for(const s of o.stock||[])if(s.qty>0&&(E.bal[s.w+'|'+s.lot]||0)<s.qty-1e-6)throw new Error(`Нельзя отменить: товар «${iname(s.item)}» из этой операции уже использован. Сначала отмените последующие операции.`);
  await S.db.collection('ops').doc(id).update({cancelled:true,cancelledBy:S.uid||'',cancelledAt:new Date().toISOString()});
 }
@@ -817,9 +818,11 @@ function shiftForm(close){
  const book=E.money[acc]||0;
  openM('Закрыть смену',`<div class="kpis"><div class="k pis"><span>Чеков за смену</span><b>${sales.length}</b></div><div class="k"><span>Выручка смены</span><b>${m(sales.reduce((a,o)=>a+o.total,0))}</b></div><div class="k pea"><span>Наличных по учёту</span><b>${m(book)}</b></div></div>
  ${Object.entries(byP).map(([k,v])=>`<div class="hb"><span>${esc(byId('pays',k)?.name)}</span><span></span><b>${m(v)}</b></div>`).join('')}`+head(`<label>Наличных по факту, ₸<input id="fc" type="number" step="any"></label><label>Сдать в инкассацию, ₸<input id="fi" type="number" step="any"></label><label>Куда сдаём<select id="ft">${opts(S.accounts.filter(a=>a.id!==acc))}</select></label>`),'Закрыть смену',async()=>{
-  if(val('fc')==='')throw new Error('Пересчитайте наличные');const cnt=num('fc'),inc=num('fi');
+  if(val('fc')==='')throw new Error('Пересчитайте наличные');const cnt=num('fc'),inc=num('fi'),book=E.money[acc]||0;
+  if(inc>cnt)throw new Error('Инкассация больше наличных');
+  if(inc>0&&can(['seller']))throw new Error('Инкассацию проводит владелец. Очистите поле «Сдать в инкассацию» и закройте смену.');
   await cdiff(acc,cnt-book,'при закрытии смены');
-  if(inc>0){if(inc>cnt)throw new Error('Инкассация больше наличных');await post({type:'mtr',amt:inc,fee:0,title:'Инкассация: '+byId('accounts',acc)?.name+' → '+byId('accounts',val('ft'))?.name,money:[{acc,amt:-inc},{acc:val('ft'),amt:inc}],pl:[]})}
+  if(inc>0){await post({type:'mtr',amt:inc,fee:0,title:'Инкассация: '+byId('accounts',acc)?.name+' → '+byId('accounts',val('ft'))?.name,money:[{acc,amt:-inc},{acc:val('ft'),amt:inc}],pl:[]})}
   await S.db.collection('ops').doc(sh.id).update({closed:true,closeAt:new Date().toISOString(),closeCount:cnt,closeBook:r2(book),closeBy:S.uid||'',sales:sales.length,revenue:r2(sales.reduce((a,o)=>a+o.total,0)),byPay:byP,collected:inc});return null});
 }
 /* этикетки */
