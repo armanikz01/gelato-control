@@ -556,7 +556,7 @@ function form(kind,arg){
    if(!outs.length)throw new Error('Укажите выпуск: фасовку и количество штук');
    if(outs.some(o=>!o.it.net))throw new Error('У фасовки не указана масса нетто — заполните её в справочнике');
    const netT=outs.reduce((a,o)=>a+o.net,0);
-   let ins=rowsOf('i').map(r=>{const it=byId('items',rv(r,'item'));return it&&rn(r,'qty')>0?{item:it.id,qty:rn(r,'qty')*uk(it.unit)}:null}).filter(Boolean);
+   let ins=rowsOf('i').map(r=>{const it=byId('items',rv(r,'item'));return it&&(isP||rn(r,'qty')>0)?{item:it.id,qty:rn(r,'qty')*uk(it.unit)}:null}).filter(Boolean);
    let mix,loss=0,resItem=null;
    if(isP){if(ins.length!==1)throw new Error('Укажите одну позицию сырья; количество можно оставить пустым');loss=num('floss')*1000;ins[0].qty=netT+loss;mix=ins[0].qty;}
    else{if(!ins.length)throw new Error('Добавьте ингредиенты');const sumIn=ins.reduce((a,x)=>a+(byId('items',x.item).unit==='pcs'?0:x.qty),0);mix=num('fact')?num('fact')*1000:sumIn;const res=mix-netT;if(res<-1)throw new Error(`Фасовка (${NF3.format(netT/1000)} кг) больше смеси (${NF3.format(mix/1000)} кг). Проверьте фактическую массу.`);
