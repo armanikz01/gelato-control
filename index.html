@@ -1057,9 +1057,7 @@ function showLogin(sb,cfg){
  $('#who')?.addEventListener('click',()=>{if(confirm('Выйти из программы?'))sb.auth.signOut()});
  setRole();rerender();
 })();
-}
-</script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
 /* Сканер штрихкодов: быстрый ввод + Enter, работает без фокуса на поле */
 
 function beep(){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.frequency.value=1000;o.connect(a.destination);o.start();setTimeout(()=>{o.stop();a.close()},90)}catch(e){}try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}}
@@ -1104,6 +1102,7 @@ function scanRows(n){
  const now=Date.now();if(now-last>80)buf='';last=now;
  if(e.key==='Enter'){if(buf.length>=6){const it=S.items.find(i=>i.barcode&&i.barcode===buf&&i.active!==false);buf='';if(it){e.preventDefault();addCart(it.id)}else toast('Штрихкод не найден')}buf='';return}
  if(e.key.length===1&&!e.ctrlKey&&!e.metaKey)buf+=e.key});})();
+}
 </script>
 </body>
 </html>
