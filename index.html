@@ -379,16 +379,18 @@ function vStock(){
 const WEB={ch:'gelatokz',pay:'gelatokz',w:'showroom',acc:'kaspi'};
 const WEBFL={cream:'Сливочное','strawberry-cream':'Клубника со сливками',chocolate:'Шоколад',stracciatella:'Страчателла',pistachio:'Фисташка','salted-caramel':'Солёная карамель','bubble-gum':'Бабл гам',snickers:'Сникерс',mango:'Манго (сорбет)',raspberry:'Малина (сорбет)',cherry:'Вишня (сорбет)'};
 const WEBSIZE={'240ml':'240 мл','500ml':'500 мл'};
+// товары Sublimaty на сайте: фасовки 500 г и 1 кг, йогурт 600 и 1200 г (владелец, 28.12)
+const WEBSUB=Object.fromEntries(Object.entries({strawberry:'Клубника',mango:'Манго',pineapple:'Ананас',peach:'Персик',apple:'Яблоко',banana:'Банан',kiwi:'Киви',coconut:'Кокос','ice-cream-strawberry':'Мороженое клубничное','ice-cream-chocolate':'Мороженое шоколадное','ice-cream-cream':'Мороженое сливочное',yogurt:'Йогурт',marshmallow:'Маршмэллоу','veg-mix':'Овощной микс','fruit-mix':'Фруктовый микс',fries:'Картофель фри',pumpkin:'Тыква',carrot:'Морковь',daikon:'Зелёная редька','red-radish':'Красная редька',beet:'Свёкла',cucumber:'Огурец','cedar-nuts':'Кедровые орехи в скорлупе с надрезом','pumpkin-seeds':'Тыквенные семечки жареные в скорлупе',shiitake:'Грибы шиитаке',fig:'Инжир'}).flatMap(([id,n])=>(id==='yogurt'?[['600g','600 г'],['1200g','1200 г']]:[['500g','500 г'],['1kg','1 кг']]).map(([z,t])=>['sb-'+id+':'+z,'SUBLIMATY '+n+' '+t])));
 const WEBST={confirmed:'Не оплачен',paid:'Оплачен',cancelled:'Отменён',expired:'Отменён'};
 const kassaPays=()=>S.pays.filter(p=>!p.web);
-const webName=sku=>{const[f,z]=String(sku).split(':');return WEBFL[f]?WEBFL[f]+' '+(WEBSIZE[z]||z):sku};
+const webName=sku=>{const[f,z]=String(sku).split(':');if(WEBSUB[sku])return WEBSUB[sku];if(WEBFL[f])return WEBFL[f]+' '+(WEBSIZE[z]||z);for(const o of S.webord)for(const l of o.lines||[])if(l.sku===sku&&l.name)return l.name;return sku};
 const webOp=(p,id)=>allOps().find(o=>o.id===p+'-'+id);
 const webGoods=o=>r2((o.lines||[]).reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0));
 const webDay=o=>{const d=new Date(o.updated_at||o.created_at||'');if(isNaN(d))return today();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const webOff=o=>o.status==='cancelled'||o.status==='expired';
 function webNeeds(o){const s=webOp('web',o.id);return(o.status==='paid'&&!s)||(webOff(o)&&s&&!s.cancelled)}
 const webTodo=()=>S.webord.filter(webNeeds).length;
-function webMatch(sku){const n=webName(sku).replace(' (сорбет)','').toLowerCase().replace(/ё/g,'е');return S.items.find(i=>i.kind==='finished'&&i.active!==false&&String(i.name).toLowerCase().replace(/ё/g,'е').replace(/ сорбет| \(сорбет\)/,'')===n)?.id||''}
+function webMatch(sku){const n=webName(sku).replace(' (сорбет)','').replace(/^SUBLIMATY /,'').toLowerCase().replace(/ё/g,'е');return S.items.find(i=>i.kind==='finished'&&i.active!==false&&String(i.name).toLowerCase().replace(/ё/g,'е').replace(/ сорбет| \(сорбет\)/,'')===n)?.id||''}
 
 async function webSale(o){
  const map=S.cfg.webmap||{},ch=byId('channels',WEB.ch),pm=byId('pays',WEB.pay);
@@ -442,7 +444,7 @@ function vWeb(){
  const rows=list.map(o=>{const s=webOp('web',o.id),paid=s&&!s.cancelled,c=webOp('webc',o.id),err=webNeeds(o)&&S.webErr[o.id];
   const diff=o.total!=null&&Math.abs(webGoods(o)+(+o.delivery_fee||0)-o.total)>0.5;
   return`<tr><td data-l="Заказ"><b>№ ${esc(o.number)}</b> <span class="mute">${dd(webDay(o))}</span></td><td data-l="Состав">${(o.lines||[]).map(l=>esc(webName(l.sku))+' × '+esc(l.qty)).join('<br>')}</td><td class="n" data-l="Товар">${m(webGoods(o))}</td><td class="n" data-l="Доставка">${o.delivery_fee==null?'не согласована':m(o.delivery_fee)}${paid&&s.fee?(c?`<br><span class="mute">отдана курьеру</span>`:`<br><button class="btn s" data-act="courier" data-id="${esc(o.id)}">Отдать курьеру</button>`):''}</td><td data-l="Сайт"><span class="tag ${webOff(o)?'r':o.status==='paid'?'':'w'}">${WEBST[o.status]||esc(o.status)}</span></td><td data-l="Учёт">${state(o)}${err?`<br><span style="color:var(--bad)">${esc(err)}</span>`:''}${diff?`<br><span style="color:var(--bad)">Сумма на сайте ${m(o.total)} не сходится с товарами</span>`:''}${s?` <button class="btn s" data-op="${esc(s.id)}">Открыть</button>`:''}</td></tr>`}).join('');
- const skus=[...new Set([...Object.keys(WEBFL).flatMap(f=>Object.keys(WEBSIZE).map(z=>f+':'+z)),...S.webord.flatMap(o=>(o.lines||[]).map(l=>l.sku))])];
+ const skus=[...new Set([...Object.keys(WEBFL).flatMap(f=>Object.keys(WEBSIZE).map(z=>f+':'+z)),...Object.keys(WEBSUB),...S.webord.flatMap(o=>(o.lines||[]).map(l=>l.sku))])];
  const fin=S.items.filter(i=>i.kind==='finished'&&i.active!==false).sort((a,b)=>a.name.localeCompare(b.name));
  const none=skus.filter(k=>!byId('items',map[k])).length;
  return`<div class="top"><h1>Заказы с сайта</h1><div class="row"><button class="btn" data-act="websync">Провести ожидающие</button></div></div>
@@ -684,7 +686,7 @@ function form(kind,arg){
  if(kind==='asset')return openM('Покупка оборудования',head(`${fDate}<label>Оборудование<input id="fn" placeholder="Фризер Carpigiani"></label><label>Стоимость, ₸<input id="fa" type="number" step="any"></label><label>Срок полезного использования, мес<input id="fm" type="number" value="36"></label><label>Направление<select id="fl"><option value="">Общее (распределить)</option>${Object.entries(LINES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></label>${accSel('facc','Оплачено с')}`)+`<p class="mute">Деньги уменьшатся сразу, а в расходы стоимость попадёт равными частями каждый месяц.</p>`,'Провести',async()=>{const a=num('fa'),mo=Math.round(num('fm'));if(!val('fn')||a<=0||mo<1)throw new Error('Укажите название, стоимость и срок');return post({type:'asset',date:val('fd'),title:val('fn'),amt:a,months:mo,l:val('fl'),acc:val('facc'),money:[{acc:val('facc'),amt:-a}],pl:[]})});
  if(kind==='ret'){
   const o=allOps().find(x=>x.id===arg);if(!o)return;const done=retDone(o.id);
-  return openM('Возврат по продаже '+o.no,`<div class="lines">${o.lines.map((l,i)=>{const it=byId('items',l.item),left=(l.qty-(done[i]||0))/uk(it?.unit);return`<div class="ln" style="grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))"><span><b>${esc(it?.name)}</b><br><span class="mute">продано ${NF3.format(l.qty/uk(it?.unit))} по ${m(l.price)}, можно вернуть ${NF3.format(left)}</span></span><label>Вернуть (${ul(it?.unit)})<input data-ri="${i}" type="number" step="any" min="0" max="${left}" ${left<=0?'disabled':''}></label></div>`}).join('')}</div>`+
+  openM('Возврат по продаже '+o.no,`<div class="lines">${o.lines.map((l,i)=>{const it=byId('items',l.item),left=(l.qty-(done[i]||0))/uk(it?.unit);return`<div class="ln" style="grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))"><span><b>${esc(it?.name)}</b><br><span class="mute">продано ${NF3.format(l.qty/uk(it?.unit))} по ${m(l.price)}, можно вернуть ${NF3.format(left)}</span></span><label>Вернуть (${ul(it?.unit)})<input data-ri="${i}" type="number" step="any" min="0" max="${left}" ${left<=0?'disabled':''}></label></div>`}).join('')}</div>`+
   head(`${fDate}<label>Товар<select id="frs"><option value="1">Вернуть на склад (годен к продаже)</option><option value="0">Списать (брак, испорчен)</option></select></label>${o.plat?'<p class="mute">Сумма уменьшит ожидаемую выплату площадки.</p>':`<label>Возврат денег<select id="fmode">${o.debt>0&&o.cust?'<option value="debt">Уменьшить долг покупателя</option>':''}${S.accounts.map(a=>`<option value="${a.id}">Выдать с: ${esc(a.name)}</option>`).join('')}</select></label>`}<label>Причина<input id="fn"></label>`),'Провести возврат',async()=>{
    const rs=+val('frs'),date=val('fd'),stock=[],plE=[],lines=[];let total=0;
    for(const inp of $$('[data-ri]')){const i=+inp.dataset.ri,l=o.lines[i],it=byId('items',l.item),q=(parseFloat(inp.value)||0)*uk(it.unit);if(q<=0)continue;if(q>l.qty-(done[i]||0)+1e-6)throw new Error('Нельзя вернуть больше проданного: '+it.name);
@@ -693,6 +695,7 @@ function form(kind,arg){
    if(!lines.length)throw new Error('Укажите количество к возврату');total=r2(total);
    const mode=o.plat?'platform':val('fmode')==='debt'?'debt':'money',acc=mode==='money'?val('fmode'):'';
    return post({type:'ret',date,ref:o.id,ch:o.ch,cust:o.cust,mode,acc,lines,amt:total,restock:!!rs,note:val('fn'),title:'по '+o.no,stock,money:acc?[{acc,amt:-total}]:[],pl:plE})});
+ if(o.src==='gelato.kz'&&o.money?.[0]&&$('#fmode'))$('#fmode').value=o.money[0].acc;
  }
  if(kind==='mtr')return openM('Перевод между счетами',head(`${fDate}${accSel('ff','Откуда')}${accSel('ft','Куда')}<label>Сумма, ₸<input id="fa" type="number" step="any"></label><label>Комиссия банка, ₸<input id="fc" type="number" step="any"></label>`)+`<p class="mute">Перевод и инкассация не являются доходом или расходом. Комиссия банка учитывается в комиссиях.</p>`,'Провести',async()=>{const a=num('fa'),c=num('fc');if(val('ff')===val('ft')||a<=0)throw new Error('Выберите разные счета и сумму');return post({type:'mtr',date:val('fd'),amt:a,fee:c,title:byId('accounts',val('ff'))?.name+' → '+byId('accounts',val('ft'))?.name,money:[{acc:val('ff'),amt:-(a+c)},{acc:val('ft'),amt:a}],pl:c?[{a:'comm',v:-c,l:''}]:[]})});
 }
@@ -848,12 +851,12 @@ function dailySummary(d){const ops=allOps().filter(o=>!o.cancelled&&o.date===d),
  return [`Сводка за ${dd(d)}`,`Продаж: ${sales.length}, выручка: ${m(rev)}`+(canc?`, отменено продаж: ${canc}`:''),`Возвраты: ${rets.length}, на ${m(retSum)}`,`Выпущено в партиях: ${prod} шт`,`Списания и потери: ${m(wo)}`,`Закрыто смен: ${shifts}`,top?'Продано по вкусам:\n'+top:'Продаж по вкусам нет',`Просроченных партий на складе: ${old}`,`Ниже минимального остатка: ${low.length?low.join(', '):'нет'}`].join('\n')}
 const csvNum=v=>String(+(+v).toFixed(3)).replace('.',',');
 const csvSplit=n=>{const m=String(n||'').match(/^(.*?)[\s,]+(\d+(?:[.,]\d+)?\s*(?:кг|г|мл|л))$/i);return m?[m[1].trim(),m[2].replace(/\s+/g,' ').replace(/(\d)(кг|г|мл|л)/i,'$1 $2').toLowerCase()]:[String(n||'').trim(),'']};
-function csvSales(ret){const rows=[['дата','вкус','фасовка','количество','цена','статус','id','товар в каталоге','операция']];
+function csvSales(ret){const rows=[['дата','вкус','фасовка','количество','цена','статус','id','товар в каталоге','операция','направление']];
  const ops=allOps().filter(o=>!o.cancelled&&o.type===(ret?'ret':'sale')).sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id));
- for(const o of ops)(o.lines||[]).forEach((l,i)=>{const it=byId('items',l.item),q=l.qty/uk(it?.unit);if(!(q>0))return;const[f,p]=csvSplit(it?.name||l.item);rows.push([o.date,f,p,csvNum(q),csvNum(l.amt/q),'done',o.id+'-'+i,it?.name||l.item,o.no||''])});
+ for(const o of ops)(o.lines||[]).forEach((l,i)=>{const it=byId('items',l.item),q=l.qty/uk(it?.unit);if(!(q>0))return;const[f,p]=csvSplit(it?.name||l.item);rows.push([o.date,f,p,csvNum(q),csvNum(l.amt/q),'done',o.id+'-'+i,it?.name||l.item,o.no||'',LINES[it?.line]||''])});
  return csvOut('gelato-'+(ret?'returns-':'sales-')+today()+'.csv',rows)}
-function csvCatalog(){const rows=[['вкус','фасовка','название в каталоге','цена','штрихкод','статус']];
- for(const i of S.items.filter(i=>i.kind==='finished'&&(i.line||'ice')==='ice').sort((a,b)=>a.name.localeCompare(b.name))){const[f,p]=csvSplit(i.name);rows.push([f,p,i.name,csvNum(i.price||0),i.barcode||'',i.active===false?'архив':'активен'])}
+function csvCatalog(){const rows=[['вкус','фасовка','название в каталоге','цена','штрихкод','статус','направление']];
+ for(const i of S.items.filter(i=>i.kind==='finished').sort((a,b)=>a.name.localeCompare(b.name))){const[f,p]=csvSplit(i.name);rows.push([f,p,i.name,csvNum(i.price||0),i.barcode||'',i.active===false?'архив':'активен',LINES[i.line]||''])}
  return csvOut('gelato-catalog-'+today()+'.csv',rows)}
 async function exportXlsx(){
  const R=report(S.repT);await loadJs('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
